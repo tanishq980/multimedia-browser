@@ -45,4 +45,16 @@
         android:textSize="12sp"
         android:textColor="@color/text_secondary" />
 
+        <Button
+    android:id="@+id/launchBrowserButton"
+    android:layout_width="240dp"
+    android:layout_height="56dp"
+    android:layout_marginTop="32dp"
+    android:text="Launch Browser"
+    android:textAllCaps="false"
+    android:textSize="16sp"
+    android:textColor="#FFFFFF"
+    android:backgroundTint="@color/primary"
+    android:focusable="true" />
+
 </LinearLayout>

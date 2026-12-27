@@ -35,7 +35,9 @@
             </intent-filter>
 
         </activity>
-
+        <activity
+    android:name=".browser.BrowserActivity"
+    android:exported="false" />
     </application>
 
 </manifest>
