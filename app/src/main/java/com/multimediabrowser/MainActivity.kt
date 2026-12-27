@@ -24,6 +24,10 @@ class MainActivity : Activity() {
         fun tap(id: Int, action: () -> Unit) {
             findViewById<View>(id).setOnClickListener { action() }
         }
+        savedInstanceState?.getStringArrayList("sessionQueue")?.let { queue.addAll(it) }
+        updateQueue()
+        applyAccent()
+        tap(R.id.sessionQueue) { showQueue() }
         tap(R.id.provider) { choose() }
         tap(R.id.launchBrowserButton) { open() }
         tap(R.id.searchPrompt) { search() }
@@ -44,6 +48,60 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
+    }
+
+    private val queue = arrayListOf<String>()
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putStringArrayList("sessionQueue", ArrayList(queue))
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun updateQueue() {
+        findViewById<TextView>(R.id.sessionQueue).text =
+            if (queue.isEmpty()) "Start a temporary queue" else "Temporary queue  ·  ${queue.size}"
+    }
+
+    private fun showQueue() {
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Temporary queue")
+            .setPositiveButton("Add search") { _, _ -> search() }
+            .setNegativeButton(R.string.au_close, null)
+        if (queue.isEmpty()) {
+            dialog.setMessage("Type a song or artist, then tap Add to queue. Open searches manually in your selected player. This list lasts for this session.")
+        } else {
+            val rows = queue.mapIndexed { i, q -> "${i + 1}. $q" }
+            dialog.setItems(rows.toTypedArray()) { _, i ->
+                val entry = queue[i]
+                val options = mutableListOf("Search in " + Aurora.name(apple), "Remove")
+                if (i > 0) options.add("Move to top")
+                AlertDialog.Builder(this).setTitle(entry)
+                    .setItems(options.toTypedArray()) { _, op ->
+                        if (op == 0) open(entry)
+                        else {
+                            queue.removeAt(i)
+                            if (op == 2) queue.add(0, entry)
+                            updateQueue()
+                            showQueue()
+                        }
+                    }.setNegativeButton("Back") { _, _ -> showQueue() }.show()
+            }
+        }
+        dialog.show()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        val mic = findViewById<View>(R.id.nav_voice) ?: return
+        mic.animate().cancel()
+        mic.scaleX = 1f
+        mic.scaleY = 1f
+        if (hasFocus && !mic.isFocused && prefs.getBoolean("micMotion", true)) {
+            mic.animate().scaleX(1.07f).scaleY(1.07f).setDuration(380L)
+                .withEndAction {
+                    mic.animate().scaleX(1f).scaleY(1f).setDuration(440L).start()
+                }.start()
+        }
     }
 
     private fun refresh() {
@@ -80,7 +138,20 @@ class MainActivity : Activity() {
             .setView(box)
             .setPositiveButton(R.string.au_find, null)
             .setNeutralButton("Save", null)
-            .setNegativeButton(R.string.au_cancel, null).show()
+            .setNegativeButton("Add to queue", null).show()
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+            val q = box.text.toString().trim()
+            when {
+                q.isBlank() -> box.error = getString(R.string.au_invalid)
+                queue.size >= 30 -> box.error = "Queue full · remove an entry first"
+                else -> {
+                    queue.add(q)
+                    updateQueue()
+                    dialog.dismiss()
+                    Toast.makeText(this, "Added to temporary queue", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
         val submit = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
         submit.setOnClickListener {
             val q = box.text.toString().trim()
@@ -123,21 +194,79 @@ class MainActivity : Activity() {
         list.show()
     }
 
+    private val accents = arrayOf("Aurora", "Lavender", "Peach", "Ice")
+    private val accentIndex get() = prefs.getInt("accentIndex", 0).coerceIn(0, accents.lastIndex)
+
+    private fun applyAccent() {
+        val index = accentIndex
+        val color = android.graphics.Color.parseColor(
+            arrayOf("#F9DB9F", "#D2B7FF", "#FFB591", "#9EE0FF")[index]
+        )
+        val home = findViewById<TextView>(R.id.nav_home)
+        home.setTextColor(color)
+        home.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(color)
+        val tint = if (index == 0) null else android.content.res.ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf(android.R.attr.state_focused), intArrayOf()),
+            intArrayOf(android.graphics.Color.WHITE, android.graphics.Color.WHITE, color)
+        )
+        findViewById<View>(R.id.nav_voice).backgroundTintList = tint
+        findViewById<View>(R.id.launchBrowserButton).backgroundTintList = tint
+    }
+
     private fun more() {
-        AlertDialog.Builder(this).setTitle(R.string.au_settings)
-            .setItems(arrayOf("Switch platform", "Clear saved searches", "About this build")) { _, item ->
-                when (item) {
-                    0 -> choose()
-                    1 -> AlertDialog.Builder(this).setMessage(R.string.au_confirm)
-                        .setNegativeButton(R.string.au_cancel, null)
-                        .setPositiveButton(R.string.au_clear) { _, _ ->
-                            prefs.edit().remove("library").apply()
-                            message(R.string.au_cleared)
-                        }.show()
-                    2 -> AlertDialog.Builder(this).setMessage(R.string.au_info)
-                        .setPositiveButton(R.string.au_close, null).show()
-                }
-            }.show()
+        val sheet = android.app.Dialog(this)
+        sheet.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val panel = layoutInflater.inflate(R.layout.aurora_more, null)
+        sheet.setContentView(panel)
+        Aurora.style(panel)
+        fun row(id: Int, detail: String = "", action: () -> Unit) {
+            val item = panel.findViewById<TextView>(id)
+            if (detail.isNotEmpty()) item.append("  ·  $detail")
+            item.setOnClickListener {
+                sheet.dismiss()
+                action()
+            }
+        }
+        row(R.id.am_close) { }
+        row(R.id.am_switch, Aurora.name(apple)) { choose() }
+        row(R.id.am_queue, queue.size.toString()) { showQueue() }
+        row(R.id.am_saved, bookmarks.size.toString()) { library() }
+        row(R.id.am_accent, accents[accentIndex]) {
+            AlertDialog.Builder(this).setTitle(R.string.am_accent)
+                .setSingleChoiceItems(accents, accentIndex) { dialog, i ->
+                    prefs.edit().putInt("accentIndex", i).apply()
+                    applyAccent()
+                    dialog.dismiss()
+                }.setNegativeButton(R.string.au_cancel, null).show()
+        }
+        val motion = prefs.getBoolean("micMotion", true)
+        row(R.id.am_motion, if (motion) "On" else "Off") {
+            prefs.edit().putBoolean("micMotion", !motion).apply()
+            more()
+        }
+        row(R.id.am_clear) {
+            AlertDialog.Builder(this).setMessage(R.string.au_confirm)
+                .setNegativeButton(R.string.au_cancel, null)
+                .setPositiveButton(R.string.au_clear) { _, _ ->
+                    prefs.edit().remove("library").apply()
+                    message(R.string.au_cleared)
+                }.show()
+        }
+        row(R.id.am_about) {
+            AlertDialog.Builder(this).setMessage(R.string.au_info)
+                .setPositiveButton(R.string.au_close, null).show()
+        }
+        val density = resources.displayMetrics.density
+        val width = minOf(resources.displayMetrics.widthPixels - (24 * density).toInt(), (460 * density).toInt())
+        sheet.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setGravity(if (resources.configuration.smallestScreenWidthDp >= 600)
+                android.view.Gravity.CENTER else android.view.Gravity.BOTTOM)
+            setDimAmount(0.6f)
+        }
+        sheet.show()
+        sheet.window?.setLayout(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+        panel.findViewById<View>(R.id.am_switch).requestFocus()
     }
 
     @Suppress("DEPRECATION")
