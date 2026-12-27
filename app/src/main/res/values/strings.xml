@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<resources>
+    <string name="app_name">Multimedia Browser</string>
+    <string name="welcome_title">Multimedia Browser</string>
+    <string name="welcome_subtitle">Your entertainment. One destination.</string>
+    <string name="system_status">System Ready</string>
+    <string name="build_version">Development Build 0.1.0</string>
+</resources>
