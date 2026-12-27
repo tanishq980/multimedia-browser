@@ -52,7 +52,7 @@ The initial research focuses on Spotify and Apple Music.
 
 ## 6. Engineering Targets
 
-- Application download size of 17 MB or less.
+- Application download size of 50-60 MB or less.
 - Reliable access to supported music platforms.
 - Smooth platform switching.
 - Adaptive mobile and television interfaces.

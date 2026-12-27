@@ -1,0 +1,37 @@
+
+# Gradle
+.gradle/
+.kotlin/
+**/build/
+
+# Android local configuration
+local.properties
+.externalNativeBuild/
+.cxx/
+
+# IDE configuration
+.idea/
+.vscode/
+*.iml
+
+# Generated binaries
+*.apk
+*.aab
+*.dex
+
+# Security and credentials
+*.jks
+*.keystore
+keystore.properties
+secrets.properties
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
