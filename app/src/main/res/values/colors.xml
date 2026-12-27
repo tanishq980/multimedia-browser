@@ -1,11 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 
 <resources>
-    <color name="background">#080B14</color>
-    <color name="surface">#111827</color>
-    <color name="primary">#8B5CF6</color>
-    <color name="secondary">#22D3EE</color>
-    <color name="text_primary">#F8FAFC</color>
-    <color name="text_secondary">#94A3B8</color>
+
+    <!-- Background -->
+    <color name="background">#050C10</color>
+    <color name="background_secondary">#081619</color>
+    <color name="surface">#102B30</color>
+    <color name="surface_elevated">#17383D</color>
+
+    <!-- Aurora Theme -->
+    <color name="primary">#67E8D5</color>
+    <color name="secondary">#EBC58B</color>
+    <color name="aurora_dark">#087F78</color>
+    <color name="aurora_light">#A5FFF1</color>
+
+    <!-- Typography -->
+    <color name="text_primary">#F4F1EA</color>
+    <color name="text_secondary">#B0C4C5</color>
+    <color name="text_muted">#81999D</color>
+
+    <!-- Glass Effects -->
+    <color name="glass_background">#401A4146</color>
+    <color name="glass_border">#4067E8D5</color>
+    <color name="glass_highlight">#30FFFFFF</color>
+
+    <!-- Platform Colors -->
+    <color name="spotify_green">#1ED760</color>
+    <color name="apple_red">#FA4261</color>
+
+    <!-- System Colors -->
     <color name="success">#34D399</color>
+    <color name="error">#FF657A</color>
+    <color name="warning">#FBBF24</color>
+
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+    <color name="transparent">#00000000</color>
+
 </resources>

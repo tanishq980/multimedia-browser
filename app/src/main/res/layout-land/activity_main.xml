@@ -1,0 +1,26 @@
+<?xml version='1.0' encoding='utf-8'?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical" android:background="#050C10" android:fitsSystemWindows="true">
+  <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/aurora_ocean" android:scaleType="centerCrop" android:contentDescription="@null" />
+    <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/au_shade" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_gravity="bottom" android:padding="20dp">
+      <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:orientation="vertical" android:layout_weight="1">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/au_tag" android:textSize="11sp" android:textColor="#C7E6DB" android:letterSpacing="0.14" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/featureName" android:text="@string/au_name1" android:textSize="34sp" android:textColor="#FFF6E6" />
+      </LinearLayout>
+      <ImageButton android:layout_width="48dp" android:layout_height="48dp" android:id="@+id/launchBrowserButton" android:src="@drawable/au_go" android:contentDescription="@string/au_go" android:background="@drawable/au_launch" android:focusable="true" />
+    </LinearLayout>
+  </FrameLayout>
+  <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:orientation="vertical" android:layout_weight="1.15">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="20dp" android:paddingEnd="16dp" android:paddingTop="8dp" android:paddingBottom="8dp">
+      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:id="@+id/wordmark" android:text="@string/au_brand" android:textSize="30sp" android:textColor="#FFF6E6" android:layout_weight="2" />
+      <Button android:layout_width="wrap_content" android:layout_height="wrap_content" android:id="@+id/provider" android:layout_weight="1" android:minWidth="0dp" android:minHeight="48dp" android:paddingStart="12dp" android:paddingEnd="10dp" android:backgroundTint="@null" android:background="@drawable/au_pill" android:textAllCaps="false" android:textColor="#F4F1EA" android:textSize="15sp" android:drawableEnd="@drawable/au_down" android:drawablePadding="6dp" android:maxLines="1" android:ellipsize="end" />
+    </LinearLayout>
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:id="@+id/homeScroll" android:layout_weight="1">
+      <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <include layout="@layout/au_searches" />
+      </LinearLayout>
+    </ScrollView>
+    <include layout="@layout/au_dock" />
+  </LinearLayout>
+</LinearLayout>

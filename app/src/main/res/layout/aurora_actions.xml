@@ -1,0 +1,14 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:paddingStart="24dp" android:paddingEnd="24dp" android:paddingBottom="24dp">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="@string/aurora_caption" android:letterSpacing="0.17" android:textSize="12sp" android:textColor="@color/primary"/>
+    <TextView android:id="@+id/featureName" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:fontFamily="serif" android:textStyle="italic" android:textSize="40sp" android:textColor="@color/text_primary"/>
+    <Button android:id="@+id/launchBrowserButton" style="@style/AuroraAction"
+        android:background="@drawable/aurora_cta" android:textColor="@color/background"/>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="26dp"
+        android:text="@string/aurora_switch" android:textSize="16sp" android:textColor="@color/text_secondary"/>
+    <Button android:id="@+id/openSpotify" style="@style/AuroraAction" android:text="@string/aurora_spotify"/>
+    <Button android:id="@+id/openApple" style="@style/AuroraAction" android:text="@string/aurora_apple"/>
+</LinearLayout>

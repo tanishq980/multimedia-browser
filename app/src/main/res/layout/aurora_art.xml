@@ -1,0 +1,8 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="290dp">
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+        android:src="@drawable/aurora_ocean" android:scaleType="centerCrop" android:contentDescription="@null"/>
+    <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/aurora_fade"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_margin="24dp"
+        android:text="@string/aurora_logo" android:textSize="32sp" android:textStyle="bold|italic"
+        android:fontFamily="serif" android:textColor="@color/text_primary"/>
+</FrameLayout>
