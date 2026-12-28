@@ -30,13 +30,25 @@ internal object Platforms {
         val saved = prefs.getString("hubSelected",null)
         return saved?.takeIf { it in names(a) && it !in hidden(a) } ?: Aurora.name(prefs.getBoolean("apple",false))
     }
+    private fun recent(a: Activity): List<String> {
+        val prefs=Aurora.prefs(a)
+        if (!prefs.getBoolean("recentsOn3",true)) return emptyList()
+        val listed=prefs.getString("recents3","").orEmpty().split('|')
+        return BrowserRules.recent("",listed,names(a).filterNot { it in hidden(a) })
+    }
+    fun record(a: Activity,name: String) {
+        val prefs=Aurora.prefs(a)
+        if (!prefs.getBoolean("recentsOn3",true)) return
+        val ordered=BrowserRules.recent(name,recent(a),names(a).filterNot { it in hidden(a) })
+        prefs.edit().putString("recents3",ordered.joinToString("|")).apply()
+    }
     fun previous(a:Activity):String? = Aurora.prefs(a).getString("lastPlatform56",null)
         ?.takeIf { it in names(a) && it !in hidden(a) && it != selected(a) }
     fun remember(a: Activity, name: String) {
         if (name !in names(a)) return
         val edit = Aurora.prefs(a).edit().putString("hubSelected",name)
         val previous = selected(a)
-        if (name != previous && previous !in hidden(a)) edit.putString("lastPlatform56",previous)
+        if (Aurora.prefs(a).getBoolean("recentsOn3",true) && name != previous && previous !in hidden(a)) edit.putString("lastPlatform56",previous)
         if (name == "Spotify" || name == "Apple Music") edit.putBoolean("apple",name == "Apple Music")
         edit.apply()
     }
@@ -73,6 +85,7 @@ internal object Platforms {
                 val tab = CustomTabsIntent.Builder().setShowTitle(true).build()
                 tab.intent.setPackage(pkg)
                 tab.launchUrl(a,Uri.parse(url(name,query)))
+                record(a,name)
                 true
             }
         } catch (_: Exception) { note(a,"Could not open the browser tab"); false }
@@ -86,8 +99,12 @@ internal object Platforms {
     fun note(a: Activity, text: String) = Toast.makeText(a,text,Toast.LENGTH_LONG).show()
 
     fun picker(a: Activity, update: () -> Unit, open: (String) -> Unit) {
-        val options = names(a).filterNot { it in hidden(a) }
-        val labels = options.map { if (browserMode(a,it)) "$it  ·  Browser" else it }
+        val recent=recent(a)
+        val options = (recent + names(a).filterNot { it in hidden(a) }).distinct()
+        val labels = options.map {
+            it + (if (it in recent && it!=selected(a)) "  ·  Recent" else "") +
+                (if (browserMode(a,it)) "  ·  Browser" else "")
+        }
         AlertDialog.Builder(a).setTitle("Choose platform")
             .setAdapter(SoundRows(a,labels,options.indexOf(selected(a)))) { dialog,i ->
                 dialog.dismiss()
@@ -99,7 +116,7 @@ internal object Platforms {
     fun mode(a: Activity, name: String, update: () -> Unit, open: (String) -> Unit) {
         if (name !in sites) { note(a,"Custom websites always use a browser tab"); return }
         AlertDialog.Builder(a).setTitle("$name · Login mode")
-            .setMessage("Built-in uses Aurora cookies. Browser tab uses your browser session and may support more sign-in options. Use Back to return. Aurora cannot control playback in a browser tab.")
+            .setMessage("Built-in uses sound. cookies. Browser tab uses your browser session and may support more sign-in options. Use Back to return. The app cannot control playback in a browser tab.")
             .setPositiveButton("Browser tab") { _,_ ->
                 if (tab(a,name)) {
                     remember(a,name)

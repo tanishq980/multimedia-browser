@@ -59,7 +59,7 @@ class LocalMusicActivity : Activity() {
         sky = findViewById(R.id.localSky)
         seek = findViewById(R.id.localSeek)
         seek.isEnabled = false
-        sky.lite = prefs.getBoolean("musicLite",(getSystemService(ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice)
+        sky.lite = prefs.getBoolean("musicLite",BrowserPreferences.lite(this))
         sky.night = intent.getBooleanExtra("enableDj",false) || prefs.getBoolean("djNight",false)
         updateModes()
         SleepTimer.attach(this)
@@ -72,7 +72,7 @@ class LocalMusicActivity : Activity() {
         action(R.id.localPrev) { step(-1) }
         action(R.id.localNext) { step(1) }
         action(R.id.localNight) { sky.night = !sky.night; updateModes() }
-        action(R.id.localLite) { sky.lite = !sky.lite; updateModes() }
+        action(R.id.localLite) { sky.lite = !sky.lite; prefs.edit().putBoolean("musicLite",sky.lite).apply(); updateModes() }
         action(R.id.localFull) { expand(!expanded) }
         seek.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar, value: Int, user: Boolean) {
@@ -94,7 +94,7 @@ class LocalMusicActivity : Activity() {
     private fun updateModes() {
         label(R.id.localNight).text = if (sky.night) "DJ Night  •" else "DJ Night"
         label(R.id.localLite).text = if (sky.lite) "Lite  •" else "Lite"
-        prefs.edit().putBoolean("musicLite",sky.lite).putBoolean("djNight",sky.night).apply()
+        prefs.edit().putBoolean("djNight",sky.night).apply()
         sky.invalidate()
     }
 

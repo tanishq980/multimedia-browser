@@ -13,6 +13,8 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import com.multimediabrowser.Aurora
+import com.multimediabrowser.BrowserRules
+import com.multimediabrowser.BrowserPreferences
 import com.multimediabrowser.Platforms
 import com.multimediabrowser.R
 import com.multimediabrowser.SleepTimer
@@ -31,6 +33,8 @@ class BrowserActivity : Activity(), LinkSession.Target {
     }
 
     private lateinit var web: WebView
+    private lateinit var recovery: View
+    private var lastSearch = ""
     private var service = "Spotify"
     private var pendingPlatform: String? = null
 
@@ -44,16 +48,16 @@ class BrowserActivity : Activity(), LinkSession.Target {
         val progress = findViewById<ProgressBar>(R.id.loadingProgress)
         Aurora.style(findViewById<View>(R.id.webSwitch))
         BrowserConfig.configure(web)
-        web.webViewClient = BrowserClient {
-            if (!isDestroyed && !isFinishing) {
-                pendingPlatform = null
-                Platforms.note(this,"Page unavailable. Check connection and tap Reload, or use Options > Login mode.")
-                if ((resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
-                    android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) {
-                    findViewById<View>(R.id.reload).requestFocus()
-                }
-            }
+        recovery = findViewById(R.id.recovery3)
+        Aurora.style(recovery)
+        lastSearch = if (state==null) intent.getStringExtra("query").orEmpty() else ""
+        Platforms.record(this,service)
+        findViewById<View>(R.id.retry3).setOnClickListener { navigate(service,lastSearch) }
+        findViewById<View>(R.id.switch3).setOnClickListener { switchService() }
+        findViewById<View>(R.id.tab3).setOnClickListener {
+            if (Platforms.tab(this,service)) finish()
         }
+        web.webViewClient = BrowserClient({ showRecovery(false) },{ showRecovery(true) })
         web.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 progress.progress = newProgress
@@ -76,7 +80,7 @@ class BrowserActivity : Activity(), LinkSession.Target {
             control.nextFocusDownId=R.id.browserWebView
         }
         web.nextFocusUpId=R.id.webSwitch
-        findViewById<View>(R.id.reload).setOnClickListener { web.reload() }
+        findViewById<View>(R.id.reload).setOnClickListener { if(recovery.visibility==View.VISIBLE) navigate(service,lastSearch) else web.reload() }
         findViewById<View>(R.id.homeButton).setOnClickListener { finish() }
         findViewById<View>(R.id.options).setOnClickListener { menu() }
         if (Build.VERSION.SDK_INT >= 33) {
@@ -85,7 +89,7 @@ class BrowserActivity : Activity(), LinkSession.Target {
             ) { back() }
         }
         if (state == null || web.restoreState(state) == null) {
-            web.loadUrl(Platforms.url(service,intent.getStringExtra("query").orEmpty()))
+            web.loadUrl(Platforms.url(service,lastSearch))
         }
         updateTitle(web.url)
         night = NightMode(this,false,{ _ -> },{ _ -> })
@@ -100,7 +104,7 @@ class BrowserActivity : Activity(), LinkSession.Target {
 
     override fun onPause() {
         night.pause()
-        android.webkit.CookieManager.getInstance().flush()
+        BrowserPreferences.flushCookies()
         ScreenLink.pause(this)
         super.onPause()
     }
@@ -136,6 +140,8 @@ class BrowserActivity : Activity(), LinkSession.Target {
         val detected = Platforms.detect(host)
         if (pendingPlatform==detected || web.progress==100) pendingPlatform=null
         if (pendingPlatform==null && detected != null && service != detected && web.progress==100) {
+            lastSearch = ""
+            Platforms.record(this,detected)
             service = detected
             Platforms.remember(this,service)
         }
@@ -145,9 +151,42 @@ class BrowserActivity : Activity(), LinkSession.Target {
         findViewById<View>(R.id.webSwitch).contentDescription = "$label, $host, switch platform"
     }
 
+    private fun showRecovery(failed: Boolean) {
+        if (isFinishing || isDestroyed) return
+        val visible = recovery.visibility == View.VISIBLE
+        if (visible == failed) return
+        recovery.animate().cancel()
+        recovery.alpha = 1f
+        if (failed && !BrowserPreferences.lite(this)) {
+            recovery.alpha = 0.65f
+            recovery.animate().alpha(1f).setDuration(180L).start()
+        }
+        recovery.visibility = if(failed) View.VISIBLE else View.GONE
+        web.visibility = if(failed) View.INVISIBLE else View.VISIBLE
+        for (id in listOf(R.id.backButton,R.id.webSwitch,R.id.reload,R.id.homeButton,R.id.options)) {
+            findViewById<View>(id).nextFocusDownId = if(failed) R.id.retry3 else R.id.browserWebView
+        }
+        if(failed) {
+            pendingPlatform=null
+            findViewById<TextView>(R.id.recoveryText3).text =
+                "Check your network, then retry $service. A browser tab uses a separate session."
+            findViewById<View>(R.id.retry3).requestFocus()
+        } else if (!web.isInTouchMode) web.requestFocus()
+    }
+
     private fun navigate(name: String, query: String) {
+        val active=Platforms.detect(Uri.parse(web.url.orEmpty()).host.orEmpty())
+        if (BrowserRules.keepPage(active,name,query,recovery.visibility==View.VISIBLE,pendingPlatform!=null)) {
+            Platforms.remember(this,name)
+            Platforms.record(this,name)
+            service=name
+            return
+        }
+        showRecovery(false)
+        lastSearch=query
+        Platforms.record(this,name)
         web.stopLoading()
-        android.webkit.CookieManager.getInstance().flush()
+        BrowserPreferences.flushCookies()
         pendingPlatform = name
         service = name
         Platforms.remember(this,name)
@@ -163,7 +202,11 @@ class BrowserActivity : Activity(), LinkSession.Target {
         } else navigate(name,"")
     }
 
-    private fun switchService() = Platforms.picker(this,{},::pick)
+    private fun switchService() = Platforms.picker(this,{
+        val selected=Platforms.selected(this)
+        if (Platforms.browserMode(this,selected)) finish()
+        else if (selected!=service) navigate(selected,"")
+    },::pick)
 
     private fun menu() {
         val previous = Platforms.previous(this)
@@ -209,6 +252,7 @@ class BrowserActivity : Activity(), LinkSession.Target {
         SleepTimer.detach(this)
         web.stopLoading()
         (web.parent as? ViewGroup)?.removeView(web)
+        BrowserPreferences.cleanup(this,web)
         web.destroy()
         super.onDestroy()
     }

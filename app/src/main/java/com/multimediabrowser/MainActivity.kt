@@ -152,7 +152,7 @@ class MainActivity : Activity(), LinkSession.Target {
         mic.animate().cancel()
         mic.scaleX = 1f
         mic.scaleY = 1f
-        if (hasFocus && !mic.isFocused && prefs.getBoolean("micMotion", true)) {
+        if (hasFocus && !mic.isFocused && !BrowserPreferences.lite(this) && prefs.getBoolean("micMotion", true)) {
             mic.animate().scaleX(1.07f).scaleY(1.07f).setDuration(380L)
                 .withEndAction {
                     mic.animate().scaleX(1f).scaleY(1f).setDuration(440L).start()
@@ -352,6 +352,7 @@ class MainActivity : Activity(), LinkSession.Target {
         }
         row(R.id.sgAccount) { profile.account() }
         row(R.id.sgStorage) { storage() }
+        row(R.id.browserPrefs3, if (BrowserPreferences.lite(this)) "Lite" else "Standard") { BrowserPreferences.options(this) }
         row(R.id.sgNight) { openNight() }
         row(R.id.am_close) { }
         row(R.id.am_switch, service) { choose() }
@@ -389,7 +390,7 @@ class MainActivity : Activity(), LinkSession.Target {
                 }.show()
         }
         row(R.id.am_about) {
-            AlertDialog.Builder(this).setTitle("sound.  ·  1.0.0-rc2").setMessage("Music browser for Android phone and TV. Local profile and library on this device. Each music service manages its own sign-in and playback.")
+            AlertDialog.Builder(this).setTitle("sound.  ·  1.0.0-rc3").setMessage("Music browser for Android phone and TV. Local profile and library on this device. Each music service manages its own sign-in and playback.")
                 .setPositiveButton(R.string.au_close, null).show()
         }
         val density = resources.displayMetrics.density
