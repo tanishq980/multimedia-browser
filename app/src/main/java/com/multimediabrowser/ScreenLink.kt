@@ -21,14 +21,30 @@ import java.util.concurrent.Executors
 import javax.net.ssl.*
 import kotlin.concurrent.thread
 
-internal object ScreenLink {
+internal object ScreenLink : LinkSession()
+
+internal open class LinkSession(private val room: RoomCallbacks? = null) {
+    interface RoomCallbacks {
+        fun changed(link: LinkSession, online: Boolean)
+        fun state(frame: String)
+    }
+    fun invite(host: Activity) { resume(host); hostScreen(host) }
+    private var abandoned = false
+    fun listen(host: Activity) { resume(host); scan(host) }
+    private fun cancelPending() { if (room != null && current == null) room.changed(this,false) }
+    fun publish(frame: String) {
+        val s = current ?: return
+        if (room != null && s.ready && s.tv) write(s, "STATE", frame)
+    }
+    private val prefix get() = if (room == null) "AURORA1" else "AURORA-ROOM1"
+
     interface Target {
         fun linkChanged()
         fun receive(action: String, query: String)
     }
 
     private val main = Handler(Looper.getMainLooper())
-    private val writer = Executors.newSingleThreadExecutor()
+    private val writer by lazy { Executors.newSingleThreadExecutor() }
     private var target: WeakReference<Activity>? = null
     private class Session(val tv: Boolean) {
         @Volatile var server: ServerSocket? = null
@@ -54,10 +70,15 @@ internal object ScreenLink {
     }
     private fun refresh() { (target?.get() as? Target)?.linkChanged() }
     fun disconnect() {
-        val s = current ?: return
+        val s = current ?: run { if (room != null) abandoned = true; return }
         current = null
+        if (room != null) {
+            writer.shutdownNow()
+            room.changed(this,false)
+        }
         s.prompt?.dismiss()
         s.prompt = null
+        if (room != null) main.removeCallbacksAndMessages(null)
         thread {
             runCatching { s.server?.close() }
             runCatching { s.socket?.close() }
@@ -86,22 +107,23 @@ internal object ScreenLink {
     private fun scan(host: Activity) {
         try {
             com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(host)
-                .startScan().addOnSuccessListener { barcode -> if (!host.isDestroyed && !host.isFinishing) join(host, barcode.rawValue.orEmpty()) }
-                .addOnFailureListener { if (!host.isDestroyed && !host.isFinishing) paste(host) }
+                .startScan().addOnSuccessListener { barcode -> if (!abandoned && !host.isDestroyed && !host.isFinishing) join(host, barcode.rawValue.orEmpty()) }
+                .addOnCanceledListener { cancelPending() }
+                .addOnFailureListener { if (!abandoned && !host.isDestroyed && !host.isFinishing) paste(host) }
         } catch (_: Exception) { paste(host) }
     }
     private fun paste(host: Activity) {
-        val box = EditText(host).apply { hint = "AURORA1|..."; setSingleLine(true) }
+        val box = EditText(host).apply { hint = "$prefix|..."; setSingleLine(true) }
         AlertDialog.Builder(host).setTitle("Paste QR text")
             .setMessage("Scan the QR with your phone camera, then paste its text here.")
             .setView(box).setPositiveButton("Connect") { _, _ -> join(host, box.text.toString().trim()) }
-            .setNegativeButton("Cancel", null).show()
+            .setNegativeButton("Cancel") { _, _ -> cancelPending() }.setOnCancelListener { cancelPending() }.show()
     }
     private fun start(host: Activity, tv: Boolean): Session {
-        disconnect()
+        if (current != null) disconnect()
         val s = Session(tv)
         current = s
-        val prompt = AlertDialog.Builder(host).setTitle(if (tv) "Scan within 2 minutes" else "Connecting to TV")
+        val prompt = AlertDialog.Builder(host).setTitle(if (tv) "Scan within 2 minutes" else "Connecting")
             .setView(ImageView(host).apply { adjustViewBounds = true; id = R.id.linkQr })
             .setNegativeButton("Cancel", null).show()
         s.prompt = prompt
@@ -120,19 +142,35 @@ internal object ScreenLink {
                 val socket = connect()
                 if (current !== s) return@thread
                 socket.soTimeout = 20 * 60 * 1000
-                reason = "Screen disconnected"
+                reason = if (room != null) "Room connection ended" else "Screen disconnected"
                 main.post {
                     if (current === s) {
                         s.ready = true
                         s.prompt?.dismiss()
                         s.prompt = null
                         refresh()
-                        notice(if (s.tv) "Phone connected" else "Connected. Open a player or search to send to TV.")
+                        if (room != null) room.changed(this,true)
+                        else notice(if (s.tv) "Phone connected" else "Connected. Open a player or search to send to TV.")
                     }
                 }
                 val input = DataInputStream(socket.inputStream)
                 while (current === s) {
                     val action = input.readUTF()
+                    if (room != null) {
+                        if (s.tv) require(action == "ACK")
+                        else {
+                            require(action == "STATE")
+                            val frame = input.readUTF()
+                            require(frame.length <= 64)
+                            main.post {
+                                if (current === s) {
+                                    room.state(frame)
+                                    if (current === s) write(s,"ACK",null)
+                                }
+                            }
+                        }
+                        continue
+                    }
                     if (!s.tv) {
                         require(action == "OK" || action == "BUSY")
                         if (action == "BUSY") main.post { if (current === s) notice("Bring the TV app to the front and retry") }
@@ -210,7 +248,7 @@ internal object ScreenLink {
             require(current === s)
             server.soTimeout = 120000
             val token = encode(ByteArray(24).also { SecureRandom().nextBytes(it) })
-            val payload = "AURORA1|${ip.hostAddress}|${server.localPort}|${encode(digest(cert))}|$token"
+            val payload = "$prefix|${ip.hostAddress}|${server.localPort}|${encode(digest(cert))}|$token"
             val matrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 512, 512)
             val pixels = IntArray(512 * 512) { if (matrix[it % 512, it / 512]) -16777216 else -1 }
             val bmp = Bitmap.createBitmap(pixels, 512, 512, Bitmap.Config.RGB_565)
@@ -229,9 +267,10 @@ internal object ScreenLink {
     private fun join(host: Activity, text: String) {
         val parts = text.split('|')
         val port = parts.getOrNull(2)?.toIntOrNull() ?: 0
-        if (parts.size != 5 || parts[0] != "AURORA1" || !Regex("""\d{1,3}(\.\d{1,3}){3}""").matches(parts[1]) ||
+        if (parts.size != 5 || parts[0] != prefix || !Regex("""\d{1,3}(\.\d{1,3}){3}""").matches(parts[1]) ||
             port !in 1024..65535 || !parts[3].matches(Regex("[A-Za-z0-9_-]{43}")) ||
             !parts[4].matches(Regex("[A-Za-z0-9_-]{32}"))) {
+            cancelPending()
             notice("Invalid Aurora QR code")
             return
         }

@@ -13,21 +13,33 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import com.multimediabrowser.Aurora
+import com.multimediabrowser.Platforms
 import com.multimediabrowser.R
 import com.multimediabrowser.SleepTimer
+import com.multimediabrowser.NightMode
 import com.multimediabrowser.Palette
 import com.multimediabrowser.ScreenLink
+import com.multimediabrowser.LinkSession
 
-class BrowserActivity : Activity(), ScreenLink.Target {
+class BrowserActivity : Activity(), LinkSession.Target {
+    private lateinit var night: NightMode
+
+    @Deprecated("Platform result callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if (requestCode == 5454) night.result(resultCode,data)
+    }
+
     private lateinit var web: WebView
-    private var apple = false
+    private var service = "Spotify"
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        theme.applyStyle(R.style.SoundOverlay, true)
         setContentView(R.layout.activity_browser)
         findViewById<View>(R.id.auroraBar).setBackgroundColor(Palette.bar(this))
         web = findViewById(R.id.browserWebView)
-        apple = state?.getBoolean("apple") ?: intent.getBooleanExtra("apple", false)
+        service = state?.getString("platform") ?: intent.getStringExtra("platform") ?: Platforms.selected(this)
         val progress = findViewById<ProgressBar>(R.id.loadingProgress)
         Aurora.style(findViewById<View>(R.id.webSwitch))
         BrowserConfig.configure(web)
@@ -50,19 +62,22 @@ class BrowserActivity : Activity(), ScreenLink.Target {
             ) { back() }
         }
         if (state == null || web.restoreState(state) == null) {
-            web.loadUrl(Aurora.url(apple, intent.getStringExtra("query").orEmpty()))
+            web.loadUrl(Platforms.url(service,intent.getStringExtra("query").orEmpty()))
         }
         updateTitle(web.url)
+        night = NightMode(this,false,{ _ -> },{ _ -> })
         SleepTimer.attach(this)
     }
 
     override fun onResume() {
         super.onResume()
-        SleepTimer.check()
+        night.resume()
         ScreenLink.resume(this)
     }
 
     override fun onPause() {
+        night.pause()
+        android.webkit.CookieManager.getInstance().flush()
         ScreenLink.pause(this)
         super.onPause()
     }
@@ -73,10 +88,7 @@ class BrowserActivity : Activity(), ScreenLink.Target {
 
     override fun receive(action: String, query: String) {
         if (action == "HOME") { finish(); return }
-        apple = action == "APPLE"
-        Aurora.prefs(this).edit().putBoolean("apple", apple).apply()
-        web.stopLoading()
-        web.loadUrl(Aurora.url(apple, query))
+        navigate(Aurora.name(action == "APPLE"),query)
     }
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
@@ -98,38 +110,46 @@ class BrowserActivity : Activity(), ScreenLink.Target {
 
     private fun updateTitle(url: String?) {
         val host = url?.let { Uri.parse(it).host }.orEmpty()
-        val detected = when (host) {
-            "music.apple.com" -> true
-            "open.spotify.com" -> false
-            else -> null
+        val detected = Platforms.detect(host)
+        if (detected != null && service != detected) {
+            service = detected
+            Platforms.remember(this,service)
         }
-        if (detected != null && detected != apple) {
-            apple = detected
-            Aurora.prefs(this).edit().putBoolean("apple", apple).apply()
-        }
-        val label = if (detected == null && host.isNotEmpty()) "Web" else Aurora.name(apple)
+        val label = detected ?: if (host.isEmpty()) service else "Web"
         findViewById<TextView>(R.id.webService).text = "$label  ▾"
         findViewById<TextView>(R.id.webHost).text = host
         findViewById<View>(R.id.webSwitch).contentDescription = "$label, $host, switch platform"
     }
 
-    private fun switchService() = Aurora.choose(this, apple) { selected ->
-        if (selected != apple) {
-            apple = selected
-            Aurora.prefs(this).edit().putBoolean("apple", apple).apply()
-            web.loadUrl(Aurora.url(apple, ""))
-        }
+    private fun navigate(name: String, query: String) {
+        service = name
+        Platforms.remember(this,name)
+        web.stopLoading()
+        web.loadUrl(Platforms.url(name,query))
     }
+
+    private fun pick(name: String) {
+        if (Platforms.browserMode(this,name)) {
+            if (Platforms.tab(this,name)) {
+                Platforms.remember(this,name)
+                finish()
+            }
+        } else navigate(name,"")
+    }
+
+    private fun switchService() = Platforms.picker(this,{},::pick)
 
     private fun menu() {
         AlertDialog.Builder(this).setTitle(R.string.au_settings)
-            .setItems(arrayOf("Forward", "Switch platform", "Website address", "Sleep timer · " + SleepTimer.label(), ScreenLink.label())) { _, i ->
+            .setItems(arrayOf("Forward", "Switch platform", "Website address", "Sleep timer · " + SleepTimer.label(), ScreenLink.label(), "Login mode", "Night mode")) { _, i ->
                 when (i) {
                     0 -> if (web.canGoForward()) web.goForward()
                         else Toast.makeText(this, R.string.au_no_forward, Toast.LENGTH_SHORT).show()
                     1 -> switchService()
                     3 -> SleepTimer.choose(this)
                     4 -> ScreenLink.menu(this)
+                    6 -> night.menu()
+                    5 -> Platforms.mode(this,service,{ finish() },::pick)
                     2 -> {
                         val uri = Uri.parse(web.url.orEmpty())
                         AlertDialog.Builder(this).setTitle("Website origin")
@@ -149,12 +169,13 @@ class BrowserActivity : Activity(), ScreenLink.Target {
     override fun onBackPressed() = back()
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putBoolean("apple", apple)
+        outState.putString("platform",service)
         web.saveState(outState)
         super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {
+        night.destroy()
         SleepTimer.detach(this)
         web.stopLoading()
         (web.parent as? ViewGroup)?.removeView(web)

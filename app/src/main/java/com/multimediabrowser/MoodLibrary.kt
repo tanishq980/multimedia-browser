@@ -94,14 +94,14 @@ internal class MoodLibrary(
         }
         val title = if (items.isEmpty()) "Library · Use Finish session to save a playlist" else "Library · By mood"
         AlertDialog.Builder(host).setTitle(title)
-            .setItems(labels.toTypedArray()) { _, i ->
+            .setAdapter(SoundRows(host,labels)) { _, i ->
                 if (i == 0) savedSearches()
                 else {
                     val mood = categories[i - 1]
                     val group = items.filter { it.mood == mood }.reversed()
                     val rows = group.map { "${it.name}  ·  ${it.entries.size}" }
                     AlertDialog.Builder(host).setTitle(mood)
-                        .setItems(rows.toTypedArray()) { _, j -> inspect(group[j]) }
+                        .setAdapter(SoundRows(host,rows)) { _, j -> inspect(group[j]) }
                         .setNegativeButton("Back") { _, _ -> browse(savedSearches) }.show()
                 }
             }.setNegativeButton("Close", null).show()

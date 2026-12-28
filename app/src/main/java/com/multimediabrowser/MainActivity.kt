@@ -12,13 +12,15 @@ import android.view.inputmethod.EditorInfo
 import android.widget.*
 import com.multimediabrowser.browser.BrowserActivity
 
-class MainActivity : Activity(), ScreenLink.Target {
+class MainActivity : Activity(), LinkSession.Target {
+    private val profile by lazy { SoundProfile(this) }
     private val prefs by lazy { Aurora.prefs(this) }
-    private val apple get() = prefs.getBoolean("apple", false)
+    private val service get() = Platforms.selected(this)
     private val bookmarks get() = prefs.getStringSet("library", emptySet<String>()).orEmpty().sorted()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        theme.applyStyle(R.style.SoundOverlay, true)
         setContentView(R.layout.activity_main)
         Aurora.style(findViewById<View>(android.R.id.content))
         fun tap(id: Int, action: () -> Unit) {
@@ -40,7 +42,15 @@ class MainActivity : Activity(), ScreenLink.Target {
             }
             findViewById<View>(R.id.provider).requestFocus()
         }
+        tap(R.id.dockQueue) { showQueue() }
+        tap(R.id.dockPlayer) { startActivity(Intent(this,LocalMusicActivity::class.java)) }
+        findViewById<View>(R.id.castShortcut)?.setOnClickListener { ScreenLink.menu(this) }
+        findViewById<View>(R.id.nightShortcut)?.setOnClickListener { openNight() }
         tap(R.id.provider) { choose() }
+        findViewById<View>(R.id.provider).setOnLongClickListener {
+            Platforms.mode(this,service,{ refresh() },::selectService)
+            true
+        }
         tap(R.id.launchBrowserButton) { open() }
         tap(R.id.searchPrompt) { search() }
         tap(R.id.nav_search) { search() }
@@ -55,6 +65,16 @@ class MainActivity : Activity(), ScreenLink.Target {
         tap(R.id.m_happy) { search("Feel good") }
         tap(R.id.m_focus) { search("Deep focus") }
         tap(R.id.m_mix) { search("Dance party") }
+        profile.welcome()
+    }
+
+    private fun openNight() {
+        startActivity(Intent(this,LocalMusicActivity::class.java).putExtra("nightMenu",true))
+    }
+
+    override fun onDestroy() {
+        profile.destroy()
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -75,9 +95,9 @@ class MainActivity : Activity(), ScreenLink.Target {
     }
 
     override fun receive(action: String, query: String) {
-        if (action == "HOME") return
-        prefs.edit().putBoolean("apple", action == "APPLE").apply()
-        open(query)
+        if (profile.blocked || action == "HOME") return
+        Platforms.remember(this, Aurora.name(action == "APPLE"))
+        open(query, true)
     }
 
     private val queue = arrayListOf<String>()
@@ -102,7 +122,7 @@ class MainActivity : Activity(), ScreenLink.Target {
     }
 
     private fun showQueue(extra: List<String> = emptyList()) {
-        QueueEditor(this, queue + extra, Aurora.name(apple), { entries ->
+        QueueEditor(this, queue + extra, service, { entries ->
             queue.clear()
             queue.addAll(entries)
             updateQueue()
@@ -124,25 +144,37 @@ class MainActivity : Activity(), ScreenLink.Target {
     }
 
     private fun refresh() {
-        findViewById<TextView>(R.id.provider).text = Aurora.name(apple)
-        findViewById<TextView>(R.id.featureName).text = Aurora.name(apple) + if (ScreenLink.sending) "  ·  TV" else ""
+        findViewById<TextView>(R.id.provider).apply {
+            if (this is Button) text = service
+            contentDescription = "$service, choose platform"
+        }
+        findViewById<TextView>(R.id.featureName).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }.text = service + if (ScreenLink.sending) "  ·  TV" else ""
         findViewById<View>(R.id.launchBrowserButton).contentDescription =
-            getString(R.string.aurora_open, Aurora.name(apple))
+            getString(R.string.aurora_open, service)
     }
 
-    private fun choose() = Aurora.choose(this, apple) {
-        prefs.edit().putBoolean("apple", it).apply()
+    private fun choose() = Platforms.picker(this, { refresh() }, ::selectService)
+
+    private fun selectService(name: String) {
+        Platforms.remember(this,name)
         refresh()
         open()
     }
 
-    private fun open(query: String = "") {
+    private fun open(query: String = "", remote: Boolean = false) {
+        val name = service
         if (ScreenLink.sending) {
-            ScreenLink.send(if (apple) "APPLE" else "SPOTIFY", query)
+            if (name == "Spotify" || name == "Apple Music") {
+                ScreenLink.send(if (name == "Apple Music") "APPLE" else "SPOTIFY", query)
+            } else Platforms.note(this,"TV control supports Spotify and Apple Music. Disconnect to open locally.")
             return
         }
+        if (!remote && Platforms.launchTabIfNeeded(this,name,query)) return
         startActivity(Intent(this, BrowserActivity::class.java)
-            .putExtra("apple", apple).putExtra("query", query))
+            .putExtra("platform", name).putExtra("query",query))
     }
 
     private fun message(id: Int) = Toast.makeText(this, id, Toast.LENGTH_SHORT).show()
@@ -157,7 +189,7 @@ class MainActivity : Activity(), ScreenLink.Target {
             imeOptions = EditorInfo.IME_ACTION_SEARCH
         }
         val dialog = AlertDialog.Builder(this)
-            .setTitle("Search · " + Aurora.name(apple))
+            .setTitle("Search · " + service)
             .setView(box)
             .setPositiveButton(R.string.au_find, null)
             .setNeutralButton("Save", null)
@@ -208,7 +240,7 @@ class MainActivity : Activity(), ScreenLink.Target {
         else list.setItems(names.toTypedArray()) { _, i ->
             val q = names[i]
             AlertDialog.Builder(this).setTitle(q)
-                .setPositiveButton("Open in " + Aurora.name(apple)) { _, _ -> open(q) }
+                .setPositiveButton("Open in " + service) { _, _ -> open(q) }
                 .setNeutralButton(R.string.au_remove) { _, _ ->
                     prefs.edit().putStringSet("library", (names - q).toSet()).apply()
                     library()
@@ -217,13 +249,13 @@ class MainActivity : Activity(), ScreenLink.Target {
         list.show()
     }
 
-    private val accents = arrayOf("Aurora", "Lavender", "Peach", "Ice")
+    private val accents = arrayOf("Aurora", "Lavender", "Peach", "Ice", "Custom")
     private val accentIndex get() = prefs.getInt("accentIndex", 0).coerceIn(0, accents.lastIndex)
 
     private fun applyAccent() {
         val index = accentIndex
         val color = android.graphics.Color.parseColor(
-            arrayOf("#F9DB9F", "#D2B7FF", "#FFB591", "#9EE0FF")[index]
+            arrayOf("#A4F7EE", "#D2B7FF", "#FFB591", "#9EE0FF", prefs.getString("customAccent", "#8DF0CA") ?: "#8DF0CA")[index]
         )
         Palette.home(this, index, color)
         val home = findViewById<TextView>(R.id.nav_home)
@@ -233,8 +265,57 @@ class MainActivity : Activity(), ScreenLink.Target {
             arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf(android.R.attr.state_focused), intArrayOf()),
             intArrayOf(android.graphics.Color.WHITE, android.graphics.Color.WHITE, color)
         )
-        findViewById<View>(R.id.nav_voice).backgroundTintList = tint
+        findViewById<ImageButton>(R.id.nav_voice).imageTintList = android.content.res.ColorStateList.valueOf(color)
         findViewById<View>(R.id.launchBrowserButton).backgroundTintList = tint
+    }
+
+    private fun bright(hex: String): Boolean {
+        val c = android.graphics.Color.parseColor(hex)
+        return 299 * android.graphics.Color.red(c) + 587 * android.graphics.Color.green(c) +
+            114 * android.graphics.Color.blue(c) >= 155000
+    }
+
+    private fun customAccent() {
+        val input = EditText(this).apply {
+            setSingleLine(true)
+            setText(prefs.getString("customAccent", "#8DF0CA"))
+            selectAll()
+        }
+        val prompt = AlertDialog.Builder(this).setTitle("Custom accent")
+            .setMessage("Choose a light hex colour, for example #FFB4EA")
+            .setView(input).setNegativeButton("Cancel",null).setPositiveButton("Apply",null).show()
+        prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val hex = input.text.toString().trim()
+            if (!hex.matches(Regex("#[A-Fa-f0-9]{6}")) || !bright(hex)) {
+                input.error = "Use a lighter #RRGGBB colour"
+            } else {
+                prefs.edit().putString("customAccent",hex).putInt("accentIndex",4).apply()
+                applyAccent()
+                prompt.dismiss()
+            }
+        }
+    }
+
+    private fun storage() {
+        val base = java.io.File(applicationInfo.sourceDir)
+        val folder = cacheDir
+        kotlin.concurrent.thread {
+            val size=runCatching { folder.walkTopDown().filter { it.isFile }.sumOf { it.length() } }.getOrNull()
+            fun mb(bytes: Long)=android.text.format.Formatter.formatFileSize(this,bytes)
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                AlertDialog.Builder(this).setTitle("Storage")
+                    .setMessage("Base APK   ${mb(base.length())}\nApp cache folder   ${size?.let { mb(it) } ?: "Unknown"}\n\nClears built-in web resources only. Cookies, playlists and external browser data are left alone. Sites may download content again.")
+                    .setNegativeButton("Close",null)
+                    .setPositiveButton("Clear web cache") { _,_ ->
+                        runCatching {
+                            val view = android.webkit.WebView(this)
+                            try { view.clearCache(true) } finally { view.destroy() }
+                        }.onSuccess { Platforms.note(this,"Web cache cleared") }
+                         .onFailure { Platforms.note(this,"WebView unavailable") }
+                    }.show()
+            }
+        }
     }
 
     private fun more() {
@@ -251,17 +332,26 @@ class MainActivity : Activity(), ScreenLink.Target {
                 action()
             }
         }
+        row(R.id.sgAccount) { profile.account() }
+        row(R.id.sgStorage) { storage() }
+        row(R.id.sgNight) { openNight() }
         row(R.id.am_close) { }
-        row(R.id.am_switch, Aurora.name(apple)) { choose() }
+        row(R.id.am_switch, service) { choose() }
         row(R.id.am_link, ScreenLink.label()) { ScreenLink.menu(this) }
         row(R.id.am_queue, queue.size.toString()) { showQueue() }
         row(R.id.am_music) { startActivity(Intent(this, LocalMusicActivity::class.java)) }
+        row(R.id.am_places) { Platforms.manage(this,{ refresh() },::selectService) }
         row(R.id.am_timer, SleepTimer.label()) { SleepTimer.choose(this) }
         row(R.id.am_command) { commandBox("") }
         row(R.id.am_saved, bookmarks.size.toString()) { library() }
         row(R.id.am_accent, accents[accentIndex]) {
             AlertDialog.Builder(this).setTitle(R.string.am_accent)
                 .setSingleChoiceItems(accents, accentIndex) { dialog, i ->
+                    if (i == 4) {
+                        dialog.dismiss()
+                        customAccent()
+                        return@setSingleChoiceItems
+                    }
                     prefs.edit().putInt("accentIndex", i).apply()
                     applyAccent()
                     dialog.dismiss()
@@ -281,7 +371,7 @@ class MainActivity : Activity(), ScreenLink.Target {
                 }.show()
         }
         row(R.id.am_about) {
-            AlertDialog.Builder(this).setMessage(R.string.au_info)
+            AlertDialog.Builder(this).setTitle("sound.  ·  Glass 55").setMessage("Music browser for Android phone and TV. Local profile and library on this device. Each music service manages its own sign-in and playback.")
                 .setPositiveButton(R.string.au_close, null).show()
         }
         val density = resources.displayMetrics.density
@@ -317,6 +407,10 @@ class MainActivity : Activity(), ScreenLink.Target {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 5505) {
+            if (resultCode == RESULT_OK) profile.recovered()
+            return
+        }
         if (requestCode == 39 && resultCode == RESULT_OK) {
             val q = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             commandBox(q.orEmpty())
@@ -343,10 +437,13 @@ class MainActivity : Activity(), ScreenLink.Target {
                 input.error = "Enter a song or command"
                 return@setOnClickListener
             }
-            val command = raw.lowercase(java.util.Locale.ROOT).trimEnd('.', '?', '!')
+            val first = Regex("""(?i)^(?:.*?\s+)?(?:pehle|pehle toh|pahle|पहले|first)\s+(.+)$""").matchEntire(raw)
+            val normalized = if (first != null && Regex("""(?i)\s+(then|phir|fir|फिर|uske baad|उसके बाद)\s+""").containsMatchIn(raw))
+                "queue " + first.groupValues[1] else raw
+            val command = normalized.lowercase(java.util.Locale.ROOT).trimEnd('.', '?', '!')
             if ((command.startsWith("queue ") || command.startsWith("add to queue ")) && command !in listOf("queue kholo", "queue खोलो")) {
                 val start = if (command.startsWith("queue ")) 6 else 13
-                val entries = raw.drop(start).split(Regex("""(?i)\s+(?:then|phir|fir|फिर)\s+|\|"""))
+                val entries = normalized.drop(start).split(Regex("""(?i)\s+(?:then|phir|fir|फिर|uske baad|उसके बाद)\s+|\|"""))
                     .map { it.trim() }.filter { it.isNotEmpty() }
                 if (entries.isEmpty() || entries.any { it.length > 120 } || queue.size + entries.size > 30) {
                     input.error = "Up to 30 searches in total, 120 characters each"
@@ -357,12 +454,13 @@ class MainActivity : Activity(), ScreenLink.Target {
                 return@setOnClickListener
             }
             review.dismiss()
+            val requested = Platforms.command(this,command)
+            if (requested != null) {
+                selectService(requested)
+                return@setOnClickListener
+            }
             when (command) {
-                "open spotify", "spotify kholo", "spotify खोलो", "open apple music", "apple music kholo", "apple music खोलो" -> {
-                    prefs.edit().putBoolean("apple", command.contains("apple")).apply()
-                    refresh()
-                    open()
-                }
+                "local music", "dj night", "local music kholo" -> startActivity(Intent(this, LocalMusicActivity::class.java))
                 "open library", "library kholo", "library खोलो" -> moods.browse { library() }
                 "open queue", "queue kholo", "queue खोलो" -> showQueue()
                 "volume up", "volume badhao", "volume बढ़ाओ" -> changeVolume(true)

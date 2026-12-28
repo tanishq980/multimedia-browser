@@ -46,3 +46,5 @@ dependencies {
     implementation("com.google.zxing:core:3.4.1")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 }
+
+dependencies { implementation("androidx.browser:browser:1.8.0") }

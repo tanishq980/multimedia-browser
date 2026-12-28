@@ -1,0 +1,4 @@
+<resources>
+<style name="SoundOverlay"><item name="android:alertDialogTheme">@style/SoundAlert</item><item name="android:colorAccent">#9AEFEE</item></style>
+<style name="SoundAlert" parent="@android:style/Theme.Material.Dialog.Alert"><item name="android:windowBackground">@drawable/sg_panel</item><item name="android:colorAccent">#9AEFEE</item><item name="android:textColorPrimary">#F2F6FF</item><item name="android:textColorSecondary">#BFCDDB</item></style>
+</resources>

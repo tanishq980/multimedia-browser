@@ -1,59 +1,63 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:background="@drawable/au_panel" android:clipToPadding="false">
+    android:background="@drawable/sg_panel" android:clipToPadding="false">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:padding="16dp">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:gravity="center_vertical" android:orientation="horizontal">
             <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                android:text="@string/am_title" android:textSize="25sp" android:textColor="#FFF1D4" />
+                android:text="Settings" android:textSize="25sp" android:textColor="#F3F6FF" />
             <TextView android:id="@+id/am_close" android:layout_width="wrap_content" android:layout_height="48dp"
                 android:gravity="center" android:paddingStart="12dp" android:paddingEnd="12dp"
                 android:focusable="true" android:background="@drawable/au_touch" android:textColor="#ABEFDF" android:text="@string/am_close"/>
         </LinearLayout>
         <TextView android:id="@+id/am_switch" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="50dp" android:gravity="center_vertical" android:padding="12dp" android:layout_marginTop="5dp"
-            android:background="@drawable/au_row" android:focusable="true" android:drawableStart="@drawable/au_down"
+            android:minHeight="50dp" android:gravity="center_vertical" android:padding="9dp" android:layout_marginTop="1dp"
+            android:background="@drawable/sg_idle" android:focusable="true" android:drawableStart="@drawable/au_down"
             android:drawablePadding="12dp" android:text="@string/am_switch" android:textSize="15sp" android:textColor="#EDF8F5"/>
         <TextView android:id="@+id/am_link" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="50dp" android:gravity="center_vertical" android:padding="12dp" android:layout_marginTop="5dp"
-            android:background="@drawable/au_row" android:focusable="true" android:drawableStart="@drawable/link_screen"
+            android:minHeight="50dp" android:gravity="center_vertical" android:padding="9dp" android:layout_marginTop="1dp"
+            android:background="@drawable/sg_idle" android:focusable="true" android:drawableStart="@drawable/link_screen"
             android:drawablePadding="12dp" android:text="@string/am_link" android:textSize="15sp" android:textColor="#EDF8F5"/>
         <TextView android:id="@+id/am_queue" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="50dp" android:gravity="center_vertical" android:padding="12dp" android:layout_marginTop="5dp"
-            android:background="@drawable/au_row" android:focusable="true" android:drawableStart="@drawable/aq_queue"
+            android:minHeight="50dp" android:gravity="center_vertical" android:padding="9dp" android:layout_marginTop="1dp"
+            android:background="@drawable/sg_idle" android:focusable="true" android:drawableStart="@drawable/aq_queue"
             android:drawablePadding="12dp" android:text="@string/am_queue" android:textSize="15sp" android:textColor="#EDF8F5"/>
         <TextView android:id="@+id/am_music" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="50dp" android:gravity="center_vertical" android:padding="12dp" android:layout_marginTop="5dp"
-            android:background="@drawable/aq_bg_mix" android:focusable="true" android:drawableStart="@drawable/aq_mix"
+            android:minHeight="50dp" android:gravity="center_vertical" android:padding="9dp" android:layout_marginTop="1dp"
+            android:background="@drawable/sg_idle" android:focusable="true" android:drawableStart="@drawable/aq_mix"
             android:drawablePadding="12dp" android:text="Local music  ·  DJ Night" android:textSize="15sp" android:textColor="#FFE2EF"/>
         <TextView android:id="@+id/am_timer" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="50dp" android:gravity="center_vertical" android:padding="12dp" android:layout_marginTop="5dp"
-            android:background="@drawable/au_row" android:focusable="true" android:drawableStart="@drawable/aq_chill"
+            android:minHeight="50dp" android:gravity="center_vertical" android:padding="9dp" android:layout_marginTop="1dp"
+            android:background="@drawable/sg_idle" android:focusable="true" android:drawableStart="@drawable/aq_chill"
             android:drawablePadding="12dp" android:text="@string/am_timer" android:textSize="15sp" android:textColor="#EDF8F5"/>
         <TextView android:id="@+id/am_command" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="50dp" android:gravity="center_vertical" android:padding="12dp" android:layout_marginTop="5dp"
-            android:background="@drawable/au_row" android:focusable="true" android:drawableStart="@drawable/aq_mix"
+            android:minHeight="50dp" android:gravity="center_vertical" android:padding="9dp" android:layout_marginTop="1dp"
+            android:background="@drawable/sg_idle" android:focusable="true" android:drawableStart="@drawable/aq_mix"
             android:drawablePadding="12dp" android:text="@string/am_command" android:textSize="15sp" android:textColor="#EDF8F5"/>
         <TextView android:id="@+id/am_saved" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="50dp" android:gravity="center_vertical" android:padding="12dp" android:layout_marginTop="5dp"
-            android:background="@drawable/au_row" android:focusable="true" android:drawableStart="@drawable/au_library"
+            android:minHeight="50dp" android:gravity="center_vertical" android:padding="9dp" android:layout_marginTop="1dp"
+            android:background="@drawable/sg_idle" android:focusable="true" android:drawableStart="@drawable/au_library"
             android:drawablePadding="12dp" android:text="@string/am_saved" android:textSize="15sp" android:textColor="#EDF8F5"/>
         <TextView android:id="@+id/am_accent" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="50dp" android:gravity="center_vertical" android:padding="12dp" android:layout_marginTop="5dp"
-            android:background="@drawable/au_row" android:focusable="true" android:drawableStart="@drawable/aq_happy"
+            android:minHeight="50dp" android:gravity="center_vertical" android:padding="9dp" android:layout_marginTop="1dp"
+            android:background="@drawable/sg_idle" android:focusable="true" android:drawableStart="@drawable/aq_happy"
             android:drawablePadding="12dp" android:text="@string/am_accent" android:textSize="15sp" android:textColor="#EDF8F5"/>
         <TextView android:id="@+id/am_motion" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="50dp" android:gravity="center_vertical" android:padding="12dp" android:layout_marginTop="5dp"
-            android:background="@drawable/au_row" android:focusable="true" android:drawableStart="@drawable/aq_mix"
+            android:minHeight="50dp" android:gravity="center_vertical" android:padding="9dp" android:layout_marginTop="1dp"
+            android:background="@drawable/sg_idle" android:focusable="true" android:drawableStart="@drawable/aq_mix"
             android:drawablePadding="12dp" android:text="@string/am_motion" android:textSize="15sp" android:textColor="#EDF8F5"/>
-        <TextView android:id="@+id/am_clear" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="50dp" android:gravity="center_vertical" android:padding="12dp" android:layout_marginTop="5dp"
-            android:background="@drawable/au_row" android:focusable="true" android:drawableStart="@drawable/au_refresh"
+        <TextView android:id="@+id/am_places" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="50dp" android:gravity="center_vertical" android:padding="9dp" android:layout_marginTop="1dp" android:background="@drawable/sg_idle" android:focusable="true" android:drawableStart="@drawable/au_more" android:drawablePadding="12dp" android:text="Platform shortcuts" android:textSize="15sp" android:textColor="#EDF8F5"/>
+        <TextView android:layout_width="match_parent" android:layout_height="52dp" android:id="@+id/sgAccount" android:text="My profile" android:textColor="#F0F6FF" android:focusable="true" android:background="@drawable/sg_idle" android:padding="9dp" android:gravity="center_vertical" android:drawableStart="@drawable/sg_user" android:drawablePadding="12dp" android:textSize="15sp"/>
+<TextView android:layout_width="match_parent" android:layout_height="52dp" android:id="@+id/sgStorage" android:text="Storage" android:textColor="#F0F6FF" android:focusable="true" android:background="@drawable/sg_idle" android:padding="9dp" android:gravity="center_vertical" android:drawableStart="@drawable/sg_disk" android:drawablePadding="12dp" android:textSize="15sp"/>
+<TextView android:layout_width="match_parent" android:layout_height="52dp" android:id="@+id/sgNight" android:text="Night mode" android:textColor="#F0F6FF" android:focusable="true" android:background="@drawable/sg_idle" android:padding="9dp" android:gravity="center_vertical" android:drawableStart="@drawable/sg_moon" android:drawablePadding="12dp" android:textSize="15sp"/>
+<TextView android:id="@+id/am_clear" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:minHeight="50dp" android:gravity="center_vertical" android:padding="9dp" android:layout_marginTop="1dp"
+            android:background="@drawable/sg_idle" android:focusable="true" android:drawableStart="@drawable/au_refresh"
             android:drawablePadding="12dp" android:text="@string/am_clear" android:textSize="15sp" android:textColor="#FFC0BD"/>
         <TextView android:id="@+id/am_about" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="50dp" android:gravity="center_vertical" android:padding="12dp" android:layout_marginTop="5dp"
-            android:background="@drawable/au_row" android:focusable="true" android:drawableStart="@drawable/au_more"
+            android:minHeight="50dp" android:gravity="center_vertical" android:padding="9dp" android:layout_marginTop="1dp"
+            android:background="@drawable/sg_idle" android:focusable="true" android:drawableStart="@drawable/au_more"
             android:drawablePadding="12dp" android:text="@string/am_about" android:textSize="15sp" android:textColor="#EDF8F5"/>
     </LinearLayout>
 </ScrollView>

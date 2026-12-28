@@ -14,12 +14,28 @@ import kotlin.concurrent.thread
 
 @Suppress("DEPRECATION")
 class LocalMusicActivity : Activity() {
+    private lateinit var night: NightMode
+    private fun nightTransport(action: String) {
+        if (action == "remember") { night.remember(ready && player?.isPlaying == true); return }
+        if (room.following) { note("Leave the room to control playback"); return }
+        if (!ready) return
+        when (action) {
+            "pause" -> pauseTrack()
+            "resume" -> if (player?.isPlaying == false) toggle()
+            else -> if (tracks.isNotEmpty()) {
+                val delta = if (action.startsWith("next")) 1 else -1
+                load((index + delta + tracks.size) % tracks.size, action.endsWith("Play"))
+            }
+        }
+    }
     private val prefs by lazy { Aurora.prefs(this) }
     private val audio by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
-    private val focus = AudioManager.OnAudioFocusChangeListener { if (it < 0) pauseTrack() }
+    private val focus = AudioManager.OnAudioFocusChangeListener { if (it < 0) lostFocus() }
     private val clock = Handler(Looper.getMainLooper())
     private val tracks = mutableListOf<Uri>()
     private val lyrics = mutableMapOf<Uri,List<Pair<Int,String>>>()
+    private val room by lazy { ListeningRoom(this) }
+    private var awaiting: ListeningRoom.Frame? = null
     private var index = 0
     private var player: MediaPlayer? = null
     private var eq: Equalizer? = null
@@ -37,6 +53,7 @@ class LocalMusicActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        theme.applyStyle(R.style.SoundOverlay, true)
         setContentView(R.layout.local_music)
         Aurora.style(findViewById<View>(android.R.id.content))
         sky = findViewById(R.id.localSky)
@@ -45,11 +62,13 @@ class LocalMusicActivity : Activity() {
         sky.lite = prefs.getBoolean("musicLite",(getSystemService(ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice)
         sky.night = prefs.getBoolean("djNight",false)
         updateModes()
+        SleepTimer.attach(this)
+        action(R.id.localRoom) { room.menu() }
         action(R.id.localExit) { finish() }
         action(R.id.localOpen) { pick(61) }
         action(R.id.localLrc) { if (ready) pick(62) else note("Open music first") }
         action(R.id.localEq) { equalizer() }
-        action(R.id.localPlay) { toggle() }
+        action(R.id.localPlay) { if (!room.following) toggle() }
         action(R.id.localPrev) { step(-1) }
         action(R.id.localNext) { step(1) }
         action(R.id.localNight) { sky.night = !sky.night; updateModes() }
@@ -65,7 +84,11 @@ class LocalMusicActivity : Activity() {
                 if (ready) player?.seekTo(bar.progress)
             }
         })
+        night = NightMode(this,true,{ gain ->
+            if (ready) player?.setVolume(gain,gain)
+        },::nightTransport)
         label(R.id.localOpen).requestFocus()
+        if (state == null && intent.getBooleanExtra("nightMenu",false)) night.menu()
     }
 
     private fun updateModes() {
@@ -85,6 +108,7 @@ class LocalMusicActivity : Activity() {
     }
 
     private fun pick(request: Int) {
+        if (request == 61 && room.following) return
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType(if (request == 61) "audio/*" else "*/*")
             .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, request == 61)
@@ -95,6 +119,7 @@ class LocalMusicActivity : Activity() {
     @Deprecated("Platform result callback")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
+        if (requestCode == 5454) { night.result(resultCode,data); return }
         if (resultCode != RESULT_OK || data == null) return
         if (requestCode == 61) {
             val clip = data.clipData
@@ -103,6 +128,7 @@ class LocalMusicActivity : Activity() {
             val allowed = selected.filter { it.scheme == "content" }
             if (allowed.isEmpty()) return
             if ((clip?.itemCount ?: 0)>30) note("Using the first 30 items")
+            room.close()
             tracks.clear(); tracks.addAll(allowed); lyrics.clear()
             load(0,false)
         } else if (requestCode == 62) {
@@ -150,6 +176,7 @@ class LocalMusicActivity : Activity() {
 
     private fun load(position: Int, auto: Boolean) {
         releaseTrack()
+        lastSecond = -1
         index = position
         val uri = tracks[index]
         label(R.id.localTitle).text = "Opening track ${index+1}…"
@@ -162,21 +189,26 @@ class LocalMusicActivity : Activity() {
             if (failed === player) failedTrack()
             true
         }
+        p.setOnSeekCompleteListener { if (it === player && ready) room.publish(true) }
         p.setOnPreparedListener {
             if (player !== p) return@setOnPreparedListener
             ready = true
             seek.max = p.duration.coerceAtLeast(1)
-            seek.isEnabled = p.duration > 0
+            seek.isEnabled = !room.following && p.duration > 0
             label(R.id.localPlay).text = "Play"
             restoreEq()
-            if (auto && visible) toggle()
+            if (room.following) awaiting?.let { follow(it) }
+            else if (auto && visible) toggle()
+            room.publish(true)
         }
         p.setOnCompletionListener {
             if (p === player && ready) {
+                if (room.following) return@setOnCompletionListener
                 if (index < tracks.lastIndex && visible) load(index+1,true)
                 else {
                     audio.abandonAudioFocus(focus)
                     label(R.id.localPlay).text = "Replay"
+                    room.publish(true)
                 }
             }
         }
@@ -197,6 +229,7 @@ class LocalMusicActivity : Activity() {
     }
 
     private fun failedTrack() {
+        room.close()
         releaseTrack()
         label(R.id.localTitle).text = "Cannot open track. Try another file."
     }
@@ -215,6 +248,7 @@ class LocalMusicActivity : Activity() {
     }
     private fun step(dir: Int) {
         if (tracks.isEmpty()) { note("Open music first"); return }
+        if (room.following) return
         load((index+dir+tracks.size)%tracks.size,ready && player?.isPlaying == true)
     }
     private fun toggle() {
@@ -224,40 +258,50 @@ class LocalMusicActivity : Activity() {
         if (audio.requestAudioFocus(focus,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             note("Audio focus unavailable"); return
         }
+        p.setVolume(night.gain(),night.gain())
         p.start()
         label(R.id.localPlay).text = "Pause"
+        room.publish(true)
     }
+    private fun lostFocus() { if (room.following) room.close(); pauseTrack() }
     private fun pauseTrack() {
         if (ready && player?.isPlaying == true) {
             player?.pause()
             label(R.id.localPlay).text = "Play"
         }
         audio.abandonAudioFocus(focus)
+        room.publish(true)
     }
     private fun stamp(ms: Int) = "%d:%02d".format(ms/60000,ms/1000%60)
+    private var lastSecond = -1
     private val tick = object: Runnable {
         override fun run() {
             if (!visible) return
             val p = player
             if (ready && p != null && !dragging) {
+                room.publish()
                 val pos = p.currentPosition.coerceAtLeast(0)
                 seek.progress = pos
                 val t = pos/1000f
-                if (sky.time != t) { sky.time = t; sky.invalidate() }
+                if (sky.night && sky.time != t) { sky.time = t; sky.invalidate() }
                 val line = lyrics[tracks[index]]?.let { rows ->
                     val i = rows.binarySearchBy(pos) { it.first }
                     rows.getOrNull(if (i >= 0) i else -i-2)?.second
                 }
-                val display = line ?: (stamp(pos) + "  /  " + stamp(seek.max))
-                if (label(R.id.localLine).text.toString() != display) label(R.id.localLine).text = display
+                if (line != null || pos/1000 != lastSecond) {
+                    val display = line ?: (stamp(pos) + "  /  " + stamp(seek.max))
+                    if (label(R.id.localLine).text.toString() != display) label(R.id.localLine).text = display
+                    lastSecond = if (line == null) pos/1000 else -1
+                }
             }
             clock.postDelayed(this, if (!ready || p?.isPlaying != true) 250L else if (sky.lite) 100L else 40L)
         }
     }
-    override fun onResume() { super.onResume(); visible = true; clock.post(tick) }
-    override fun onPause() { visible = false; clock.removeCallbacks(tick); pauseTrack(); super.onPause() }
-    override fun onDestroy() { releaseTrack(); super.onDestroy() }
+    override fun onResume() { super.onResume(); visible = true; night.resume(); clock.post(tick) }
+    override fun onPause() { visible = false; night.pause(); clock.removeCallbacks(tick); pauseTrack(); super.onPause() }
+    override fun onDestroy() { night.destroy(); SleepTimer.detach(this); room.close(); releaseTrack(); super.onDestroy() }
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (room.following && keyCode in listOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,KeyEvent.KEYCODE_MEDIA_NEXT,KeyEvent.KEYCODE_MEDIA_PREVIOUS)) return true
         when (keyCode) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> toggle()
             KeyEvent.KEYCODE_MEDIA_NEXT -> step(1)
@@ -266,6 +310,56 @@ class LocalMusicActivity : Activity() {
         }
         return true
     }
+    internal fun roomStatus(status: String, follower: Boolean) {
+        label(R.id.localRoom).text = status
+        for (id in listOf(R.id.localPlay,R.id.localNext,R.id.localPrev,R.id.localOpen)) {
+            label(id).isEnabled = !follower
+            label(id).alpha = if (follower) .5f else 1f
+        }
+        seek.isEnabled = ready && !follower && (player?.duration ?: 0) > 0
+    }
+
+    internal fun snapshot(): ListeningRoom.Frame? {
+        val p = player ?: return null
+        if (!ready || p.duration <= 0) return null
+        return ListeningRoom.Frame(index,p.duration,p.currentPosition.coerceIn(0,p.duration),p.isPlaying)
+    }
+
+    internal fun stopFollowing() {
+        awaiting = null
+        pauseTrack()
+    }
+
+    internal fun sleepNow() {
+        pauseTrack()
+        room.close()
+        night.expired()
+        note("Sleep timer finished")
+    }
+
+    internal fun follow(frame: ListeningRoom.Frame) {
+        if (!visible || !room.following) return
+        if (frame.track !in tracks.indices) {
+            room.close()
+            note("Missing track. Select the same queue as the host.")
+            return
+        }
+        awaiting = frame
+        if (!ready) return
+        if (index != frame.track) { load(frame.track,false); return }
+        val p = player ?: return
+        if (kotlin.math.abs(p.duration.toLong() - frame.duration) > 750L) {
+            room.close()
+            note("Track duration mismatch. Check the file and order.")
+            return
+        }
+        val threshold = if (frame.playing && p.isPlaying) 650 else 120
+        if (kotlin.math.abs(p.currentPosition - frame.position) > threshold)
+            p.seekTo(frame.position.coerceIn(0,p.duration))
+        if (frame.playing && !p.isPlaying && frame.position < p.duration) toggle()
+        if (!frame.playing && p.isPlaying) pauseTrack()
+    }
+
     private fun eqKey(): String {
         val hash = MessageDigest.getInstance("SHA-256").digest(tracks[index].toString().toByteArray())
         return "eq_" + android.util.Base64.encodeToString(hash,android.util.Base64.NO_WRAP)

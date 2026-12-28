@@ -12,6 +12,9 @@ import java.lang.ref.WeakReference
 internal object SleepTimer {
     private val handler = Handler(Looper.getMainLooper())
     private var browser: WeakReference<BrowserActivity>? = null
+    private var music: WeakReference<LocalMusicActivity>? = null
+    fun attach(activity: LocalMusicActivity) { music = WeakReference(activity) }
+    fun detach(activity: LocalMusicActivity) { if (music?.get() === activity) music = null }
     private var deadline = 0L
     private val alarm = Runnable { check() }
 
@@ -20,6 +23,11 @@ internal object SleepTimer {
         if (browser?.get() === activity) browser = null
     }
 
+    fun remaining(): Long = (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+    fun cancelNight() {
+        deadline = 0L
+        handler.removeCallbacks(alarm)
+    }
     fun check() {
         handler.removeCallbacks(alarm)
         if (deadline == 0L) return
@@ -28,6 +36,7 @@ internal object SleepTimer {
         else {
             deadline = 0
             browser?.get()?.expire()
+            music?.get()?.sleepNow()
         }
     }
 
@@ -48,7 +57,7 @@ internal object SleepTimer {
 
     fun choose(host: Activity) {
         val values = listOf(1, 15, 30, 45, 60, 90, 0)
-        AlertDialog.Builder(host).setTitle("Close web player · " + label())
+        AlertDialog.Builder(host).setTitle("Sleep timer · " + label())
             .setItems(values.map { if (it == 0) "Turn off" else "In $it min" }.toTypedArray()) { _, i ->
                 set(host, values[i])
             }.setNegativeButton("Cancel", null).show()
