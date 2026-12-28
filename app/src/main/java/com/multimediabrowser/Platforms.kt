@@ -30,9 +30,13 @@ internal object Platforms {
         val saved = prefs.getString("hubSelected",null)
         return saved?.takeIf { it in names(a) && it !in hidden(a) } ?: Aurora.name(prefs.getBoolean("apple",false))
     }
+    fun previous(a:Activity):String? = Aurora.prefs(a).getString("lastPlatform56",null)
+        ?.takeIf { it in names(a) && it !in hidden(a) && it != selected(a) }
     fun remember(a: Activity, name: String) {
         if (name !in names(a)) return
         val edit = Aurora.prefs(a).edit().putString("hubSelected",name)
+        val previous = selected(a)
+        if (name != previous && previous !in hidden(a)) edit.putString("lastPlatform56",previous)
         if (name == "Spotify" || name == "Apple Music") edit.putBoolean("apple",name == "Apple Music")
         edit.apply()
     }

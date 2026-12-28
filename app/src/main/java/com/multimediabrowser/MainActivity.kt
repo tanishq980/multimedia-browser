@@ -34,13 +34,30 @@ class MainActivity : Activity(), LinkSession.Target {
             pair.setOnClickListener { ScreenLink.menu(this) }
             val launch = findViewById<View>(R.id.launchBrowserButton)
             launch.nextFocusRightId = R.id.provider
-            launch.nextFocusDownId = R.id.pairPhone
-            pair.nextFocusUpId = R.id.launchBrowserButton
-            pair.nextFocusRightId = R.id.sessionQueue
-            for (id in listOf(R.id.provider, R.id.searchPrompt, R.id.m_chill, R.id.m_happy, R.id.sessionQueue, R.id.nav_home)) {
-                findViewById<View>(id).nextFocusLeftId = R.id.launchBrowserButton
+            launch.nextFocusUpId = R.id.pairPhone
+            pair.nextFocusDownId = R.id.launchBrowserButton
+            pair.nextFocusRightId = R.id.provider
+            val rows = listOf(
+                listOf(R.id.provider),
+                listOf(R.id.nav_search,R.id.searchPrompt,R.id.nav_voice),
+                listOf(R.id.m_chill,R.id.m_focus,R.id.m_happy,R.id.m_mix),
+                listOf(R.id.sessionQueue),
+                listOf(R.id.nav_home,R.id.dockQueue,R.id.dockPlayer,R.id.nav_library,R.id.nav_more)
+            )
+            for ((i,row) in rows.withIndex()) {
+                for ((k,id) in row.withIndex()) {
+                    val cell = findViewById<View>(id)
+                    cell.nextFocusLeftId = row.getOrNull(k-1) ?: if(i==0) R.id.pairPhone else R.id.launchBrowserButton
+                    cell.nextFocusRightId = row.getOrNull(k+1) ?: id
+                    cell.nextFocusUpId = rows.getOrNull(i-1)?.let { it[k.coerceAtMost(it.lastIndex)] } ?: id
+                    cell.nextFocusDownId = rows.getOrNull(i+1)?.let { it[k.coerceAtMost(it.lastIndex)] } ?: id
+                }
             }
             findViewById<View>(R.id.provider).requestFocus()
+        }
+        findViewById<View>(R.id.nav_home).setOnLongClickListener {
+            storage()
+            true
         }
         tap(R.id.dockQueue) { showQueue() }
         tap(R.id.dockPlayer) { startActivity(Intent(this,LocalMusicActivity::class.java)) }
@@ -299,13 +316,14 @@ class MainActivity : Activity(), LinkSession.Target {
     private fun storage() {
         val base = java.io.File(applicationInfo.sourceDir)
         val folder = cacheDir
+        val space = filesDir.usableSpace
         kotlin.concurrent.thread {
             val size=runCatching { folder.walkTopDown().filter { it.isFile }.sumOf { it.length() } }.getOrNull()
             fun mb(bytes: Long)=android.text.format.Formatter.formatFileSize(this,bytes)
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 AlertDialog.Builder(this).setTitle("Storage")
-                    .setMessage("Base APK   ${mb(base.length())}\nApp cache folder   ${size?.let { mb(it) } ?: "Unknown"}\n\nClears built-in web resources only. Cookies, playlists and external browser data are left alone. Sites may download content again.")
+                    .setMessage("Base APK   ${mb(base.length())}\nFree device space   ${mb(space)}\nApp cache folder   ${size?.let { mb(it) } ?: "Unknown"}\n\nClears built-in web resources only. Cookies, playlists and external browser data are left alone. Sites may download content again.")
                     .setNegativeButton("Close",null)
                     .setPositiveButton("Clear web cache") { _,_ ->
                         runCatching {
@@ -371,7 +389,7 @@ class MainActivity : Activity(), LinkSession.Target {
                 }.show()
         }
         row(R.id.am_about) {
-            AlertDialog.Builder(this).setTitle("sound.  ·  Glass 55").setMessage("Music browser for Android phone and TV. Local profile and library on this device. Each music service manages its own sign-in and playback.")
+            AlertDialog.Builder(this).setTitle("sound.  ·  Glass 56").setMessage("Music browser for Android phone and TV. Local profile and library on this device. Each music service manages its own sign-in and playback.")
                 .setPositiveButton(R.string.au_close, null).show()
         }
         val density = resources.displayMetrics.density

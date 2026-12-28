@@ -32,8 +32,9 @@ internal class NightMode(
     private var since = 0L
     private var targetShade = 0f
     private var limit = 1f
-    private var fade = .55f
-    private var selectedDim=.58f
+    private val settings = Aurora.prefs(host)
+    private var fade = settings.getFloat("nightFade56",.55f).coerceIn(0f,.95f)
+    private var selectedDim=settings.getFloat("nightDim56",.58f).coerceIn(0f,.8f)
     private var timer = 0L
     private var lastGain = 1f
     private var resumeAudio = false
@@ -179,7 +180,10 @@ internal class NightMode(
                 handler.postDelayed(this,1000)
             }
         }
-        dialog.setOnDismissListener { handler.removeCallbacks(ticker) }
+        dialog.setOnDismissListener {
+            handler.removeCallbacks(ticker)
+            settings.edit().putFloat("nightFade56",fade).putFloat("nightDim56",selectedDim).apply()
+        }
         dialog.show()
         ticker.run()
     }

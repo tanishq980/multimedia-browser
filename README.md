@@ -1,3 +1,14 @@
+# sound. · Android music browser
+
+Switch music services, save a temporary queue by mood, or open local tracks with timed lyrics and a sleep timer. Built for touch and TV remotes.
+
+**Glass 56 beta** · [Build instructions, device evidence and TV checklist](docs/GLASS56.md)
+
+The app opens official service websites. Full playback depends on the service, account and device. The local player handles DJ effects, per-track EQ and same-network listening rooms.
+
+---
+
+
 
 # Multimedia Browser
 

@@ -32,6 +32,7 @@ class BrowserActivity : Activity(), LinkSession.Target {
 
     private lateinit var web: WebView
     private var service = "Spotify"
+    private var pendingPlatform: String? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -53,6 +54,19 @@ class BrowserActivity : Activity(), LinkSession.Target {
         }
         findViewById<View>(R.id.backButton).setOnClickListener { back() }
         findViewById<View>(R.id.webSwitch).setOnClickListener { switchService() }
+        findViewById<View>(R.id.webSwitch).setOnLongClickListener {
+            val previous = Platforms.previous(this)
+            if(previous==null) switchService() else pick(previous)
+            true
+        }
+        val bar = listOf(R.id.backButton,R.id.webSwitch,R.id.reload,R.id.homeButton,R.id.options)
+        for ((index,id) in bar.withIndex()) {
+            val control=findViewById<View>(id)
+            control.nextFocusLeftId=bar.getOrNull(index-1) ?: id
+            control.nextFocusRightId=bar.getOrNull(index+1) ?: id
+            control.nextFocusDownId=R.id.browserWebView
+        }
+        web.nextFocusUpId=R.id.webSwitch
         findViewById<View>(R.id.reload).setOnClickListener { web.reload() }
         findViewById<View>(R.id.homeButton).setOnClickListener { finish() }
         findViewById<View>(R.id.options).setOnClickListener { menu() }
@@ -111,7 +125,8 @@ class BrowserActivity : Activity(), LinkSession.Target {
     private fun updateTitle(url: String?) {
         val host = url?.let { Uri.parse(it).host }.orEmpty()
         val detected = Platforms.detect(host)
-        if (detected != null && service != detected) {
+        if (pendingPlatform==detected || web.progress==100) pendingPlatform=null
+        if (pendingPlatform==null && detected != null && service != detected && web.progress==100) {
             service = detected
             Platforms.remember(this,service)
         }
@@ -122,9 +137,11 @@ class BrowserActivity : Activity(), LinkSession.Target {
     }
 
     private fun navigate(name: String, query: String) {
+        web.stopLoading()
+        android.webkit.CookieManager.getInstance().flush()
+        pendingPlatform = name
         service = name
         Platforms.remember(this,name)
-        web.stopLoading()
         web.loadUrl(Platforms.url(name,query))
     }
 
@@ -140,8 +157,11 @@ class BrowserActivity : Activity(), LinkSession.Target {
     private fun switchService() = Platforms.picker(this,{},::pick)
 
     private fun menu() {
+        val previous = Platforms.previous(this)
+        val actions = mutableListOf("Forward", "Switch platform", "Website address", "Sleep timer · " + SleepTimer.label(), ScreenLink.label(), "Login mode", "Night mode")
+        if(previous!=null) actions.add("Return to $previous")
         AlertDialog.Builder(this).setTitle(R.string.au_settings)
-            .setItems(arrayOf("Forward", "Switch platform", "Website address", "Sleep timer · " + SleepTimer.label(), ScreenLink.label(), "Login mode", "Night mode")) { _, i ->
+            .setItems(actions.toTypedArray()) { _, i ->
                 when (i) {
                     0 -> if (web.canGoForward()) web.goForward()
                         else Toast.makeText(this, R.string.au_no_forward, Toast.LENGTH_SHORT).show()
@@ -149,6 +169,7 @@ class BrowserActivity : Activity(), LinkSession.Target {
                     3 -> SleepTimer.choose(this)
                     4 -> ScreenLink.menu(this)
                     6 -> night.menu()
+                    7 -> previous?.let { pick(it) }
                     5 -> Platforms.mode(this,service,{ finish() },::pick)
                     2 -> {
                         val uri = Uri.parse(web.url.orEmpty())

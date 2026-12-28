@@ -1,0 +1,48 @@
+name: Sound Android debug
+'on':
+  push:
+    branches: [main, feature/aurora-editorial-ui]
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - '.github/workflows/sound-debug.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sound-debug-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build and check size
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash gradlew :app:assembleDebug --no-daemon --max-workers=2
+          cd app/build/outputs/apk/debug
+          bytes=$(stat -c %s app-debug.apk)
+          echo "Debug APK $bytes bytes" >> "$GITHUB_STEP_SUMMARY"
+          test "$bytes" -lt 50000000
+          sha256sum app-debug.apk > app-debug.apk.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sound-debug-${{ github.sha }}
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/app-debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 3
