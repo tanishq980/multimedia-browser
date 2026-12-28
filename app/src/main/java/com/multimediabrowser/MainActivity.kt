@@ -389,7 +389,7 @@ class MainActivity : Activity(), LinkSession.Target {
                 }.show()
         }
         row(R.id.am_about) {
-            AlertDialog.Builder(this).setTitle("sound.  ·  Glass 56").setMessage("Music browser for Android phone and TV. Local profile and library on this device. Each music service manages its own sign-in and playback.")
+            AlertDialog.Builder(this).setTitle("sound.  ·  1.0.0-rc1").setMessage("Music browser for Android phone and TV. Local profile and library on this device. Each music service manages its own sign-in and playback.")
                 .setPositiveButton(R.string.au_close, null).show()
         }
         val density = resources.displayMetrics.density
@@ -478,7 +478,9 @@ class MainActivity : Activity(), LinkSession.Target {
                 return@setOnClickListener
             }
             when (command) {
-                "local music", "dj night", "local music kholo" -> startActivity(Intent(this, LocalMusicActivity::class.java))
+                "night mode", "night mode kholo" -> openNight()
+                "dj night", "dj night kholo" -> startActivity(Intent(this, LocalMusicActivity::class.java).putExtra("enableDj",true))
+                "local music", "local music kholo" -> startActivity(Intent(this, LocalMusicActivity::class.java))
                 "open library", "library kholo", "library खोलो" -> moods.browse { library() }
                 "open queue", "queue kholo", "queue खोलो" -> showQueue()
                 "volume up", "volume badhao", "volume बढ़ाओ" -> changeVolume(true)

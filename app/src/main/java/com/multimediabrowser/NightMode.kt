@@ -107,7 +107,7 @@ internal class NightMode(
         refresh()
     }
     private fun off() {
-        if (active) SleepTimer.cancelNight()
+        SleepTimer.cancelNight()
         active = false
         timer = 0
         targetShade = 0f
@@ -171,7 +171,7 @@ internal class NightMode(
         body.addView(commands,-1,dp(52))
         button(commands,"Voice command"){ mic() }
         button(commands,"1 minute test"){ start(1) }
-        button(body,"Night off"){ off() }
+        button(body,"End timer and restore"){ off() }
         val ticker=object:Runnable {
             override fun run() {
                 if(!dialog.isShowing) return

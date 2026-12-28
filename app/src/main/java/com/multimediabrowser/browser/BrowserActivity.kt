@@ -44,7 +44,16 @@ class BrowserActivity : Activity(), LinkSession.Target {
         val progress = findViewById<ProgressBar>(R.id.loadingProgress)
         Aurora.style(findViewById<View>(R.id.webSwitch))
         BrowserConfig.configure(web)
-        web.webViewClient = BrowserClient()
+        web.webViewClient = BrowserClient {
+            if (!isDestroyed && !isFinishing) {
+                pendingPlatform = null
+                Platforms.note(this,"Page unavailable. Check connection and tap Reload, or use Options > Login mode.")
+                if ((resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
+                    android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) {
+                    findViewById<View>(R.id.reload).requestFocus()
+                }
+            }
+        }
         web.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 progress.progress = newProgress

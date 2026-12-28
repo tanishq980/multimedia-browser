@@ -16,16 +16,35 @@ function Start-SoundHome {
 }
 Start-SoundHome
 [void](Read-Host 'Finish local profile setup or choose guest. When Home is visible, press Enter here to run 10 tests')
+function Test-SoundConnection {
+    $connected = adb devices
+    return (@($connected | Where-Object { $_ -match '^\S+\s+device$' }).Count -eq 1)
+}
 $failed=@()
 $checks=@('check-hub','check-more','check-queue','check-library','check-controls','check-screen','check-music','check-room','check-night','check-glass')
 foreach($name in $checks) {
     Write-Host "Checking $name"
-    try {
-        Start-SoundHome
-        & (Join-Path $PSScriptRoot "$name.ps1")
-    } catch {
-        $failed+=$name
-        Write-Warning "FAIL | $name | $($_.Exception.Message)"
+    for ($attempt=1; $attempt -le 2; $attempt++) {
+        try {
+            if (!(Test-SoundConnection)) { throw 'Device unavailable' }
+            Start-SoundHome
+            & (Join-Path $PSScriptRoot "$name.ps1")
+            break
+        } catch {
+            $reason=$_.Exception.Message
+            if ($attempt -eq 2) {
+                $failed+=$name
+                Write-Warning "FAIL | $name | $reason"
+                break
+            }
+            Write-Warning "First attempt failed | $name | $reason. Retrying from Home."
+            Start-Sleep -Seconds 2
+            for ($n=0; $n -lt 15; $n++) {
+                if (Test-SoundConnection) { break }
+                Start-Sleep -Seconds 2
+            }
+            if (!(Test-SoundConnection)) { throw 'Reconnect one unlocked phone and rerun sound-test.ps1' }
+        }
     }
 }
 Start-SoundHome

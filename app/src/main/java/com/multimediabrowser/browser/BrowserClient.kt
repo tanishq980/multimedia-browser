@@ -4,7 +4,12 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 
-class BrowserClient : WebViewClient() {
+class BrowserClient(private val pageFailed: () -> Unit) : WebViewClient() {
+    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+        if (request.isForMainFrame && error.errorCode in listOf(
+                WebViewClient.ERROR_HOST_LOOKUP, WebViewClient.ERROR_CONNECT,
+                WebViewClient.ERROR_TIMEOUT, WebViewClient.ERROR_IO)) pageFailed()
+    }
 
     override fun shouldOverrideUrlLoading(
         view: WebView,

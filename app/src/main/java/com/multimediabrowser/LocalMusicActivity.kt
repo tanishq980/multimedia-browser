@@ -60,7 +60,7 @@ class LocalMusicActivity : Activity() {
         seek = findViewById(R.id.localSeek)
         seek.isEnabled = false
         sky.lite = prefs.getBoolean("musicLite",(getSystemService(ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice)
-        sky.night = prefs.getBoolean("djNight",false)
+        sky.night = intent.getBooleanExtra("enableDj",false) || prefs.getBoolean("djNight",false)
         updateModes()
         SleepTimer.attach(this)
         action(R.id.localRoom) { room.menu() }
@@ -229,8 +229,12 @@ class LocalMusicActivity : Activity() {
     }
 
     private fun failedTrack() {
-        room.close()
+        // Room callbacks must not query an errored MediaPlayer.
+        ready = false
+        awaiting = null
         releaseTrack()
+        room.close()
+        label(R.id.localLine).text = ""
         label(R.id.localTitle).text = "Cannot open track. Try another file."
     }
     private fun releaseTrack() {
@@ -301,8 +305,12 @@ class LocalMusicActivity : Activity() {
     override fun onPause() { visible = false; night.pause(); clock.removeCallbacks(tick); pauseTrack(); super.onPause() }
     override fun onDestroy() { night.destroy(); SleepTimer.detach(this); room.close(); releaseTrack(); super.onDestroy() }
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (room.following && keyCode in listOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,KeyEvent.KEYCODE_MEDIA_NEXT,KeyEvent.KEYCODE_MEDIA_PREVIOUS)) return true
+        if (keyCode in listOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,KeyEvent.KEYCODE_MEDIA_NEXT,
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS,KeyEvent.KEYCODE_MEDIA_PLAY,KeyEvent.KEYCODE_MEDIA_PAUSE,
+                KeyEvent.KEYCODE_MEDIA_STOP) && (room.following || event.repeatCount > 0)) return true
         when (keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY -> if (!ready || player?.isPlaying != true) toggle()
+            KeyEvent.KEYCODE_MEDIA_STOP, KeyEvent.KEYCODE_MEDIA_PAUSE -> if (ready) pauseTrack()
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> toggle()
             KeyEvent.KEYCODE_MEDIA_NEXT -> step(1)
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> step(-1)
