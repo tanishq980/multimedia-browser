@@ -4,8 +4,10 @@
     <string name="am_switch">Switch platform</string>
     <string name="am_queue">Temporary queue</string>
     <string name="am_saved">Saved searches</string>
-    <string name="am_accent">Accent colour</string>
+    <string name="am_accent">Theme</string>
     <string name="am_motion">Mic animation</string>
     <string name="am_clear">Clear saved searches</string>
     <string name="am_about">About this build</string>
+    <string name="am_timer">Sleep timer</string>
+    <string name="am_command">Commands</string>
 </resources>

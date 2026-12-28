@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="#050C10" android:fitsSystemWindows="true">
-  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:background="#0A2026">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:id="@+id/auroraBar" android:background="#0A2026">
     <ImageButton android:layout_width="48dp" android:layout_height="48dp" android:id="@+id/backButton" android:src="@drawable/au_back" android:contentDescription="@string/au_back" android:background="@drawable/au_touch" android:focusable="true" />
     <LinearLayout android:layout_width="0dp" android:layout_height="52dp" android:id="@+id/webSwitch" android:orientation="vertical" android:layout_weight="1" android:focusable="true" android:clickable="true" android:background="@drawable/au_touch" android:gravity="center_vertical" android:paddingStart="9dp" android:contentDescription="@string/au_switch">
       <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/webService" android:textColor="#F4F1EA" android:textSize="15sp" android:singleLine="true" android:ellipsize="end" />

@@ -12,7 +12,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.*
 import com.multimediabrowser.browser.BrowserActivity
 
-class MainActivity : Activity() {
+class MainActivity : Activity(), ScreenLink.Target {
     private val prefs by lazy { Aurora.prefs(this) }
     private val apple get() = prefs.getBoolean("apple", false)
     private val bookmarks get() = prefs.getStringSet("library", emptySet<String>()).orEmpty().sorted()
@@ -28,6 +28,18 @@ class MainActivity : Activity() {
         updateQueue()
         applyAccent()
         tap(R.id.sessionQueue) { showQueue() }
+        findViewById<View>(R.id.pairPhone)?.let { pair ->
+            pair.setOnClickListener { ScreenLink.menu(this) }
+            val launch = findViewById<View>(R.id.launchBrowserButton)
+            launch.nextFocusRightId = R.id.provider
+            launch.nextFocusDownId = R.id.pairPhone
+            pair.nextFocusUpId = R.id.launchBrowserButton
+            pair.nextFocusRightId = R.id.sessionQueue
+            for (id in listOf(R.id.provider, R.id.searchPrompt, R.id.m_chill, R.id.m_happy, R.id.sessionQueue, R.id.nav_home)) {
+                findViewById<View>(id).nextFocusLeftId = R.id.launchBrowserButton
+            }
+            findViewById<View>(R.id.provider).requestFocus()
+        }
         tap(R.id.provider) { choose() }
         tap(R.id.launchBrowserButton) { open() }
         tap(R.id.searchPrompt) { search() }
@@ -37,7 +49,7 @@ class MainActivity : Activity() {
             findViewById<View>(R.id.provider).requestFocus()
         }
         tap(R.id.nav_voice) { speak() }
-        tap(R.id.nav_library) { library() }
+        tap(R.id.nav_library) { moods.browse { library() } }
         tap(R.id.nav_more) { more() }
         tap(R.id.m_chill) { search("Late night chill") }
         tap(R.id.m_happy) { search("Feel good") }
@@ -47,7 +59,25 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        ScreenLink.resume(this)
         refresh()
+    }
+
+    override fun onPause() {
+        ScreenLink.pause(this)
+        super.onPause()
+    }
+
+    override fun linkChanged() {
+        findViewById<TextView>(R.id.pairPhone)?.text =
+            if (ScreenLink.label() == "Connect TV") "Pair phone" else ScreenLink.label()
+        refresh()
+    }
+
+    override fun receive(action: String, query: String) {
+        if (action == "HOME") return
+        prefs.edit().putBoolean("apple", action == "APPLE").apply()
+        open(query)
     }
 
     private val queue = arrayListOf<String>()
@@ -62,32 +92,21 @@ class MainActivity : Activity() {
             if (queue.isEmpty()) "Start a temporary queue" else "Temporary queue  ·  ${queue.size}"
     }
 
-    private fun showQueue() {
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Temporary queue")
-            .setPositiveButton("Add search") { _, _ -> search() }
-            .setNegativeButton(R.string.au_close, null)
-        if (queue.isEmpty()) {
-            dialog.setMessage("Type a song or artist, then tap Add to queue. Open searches manually in your selected player. This list lasts for this session.")
-        } else {
-            val rows = queue.mapIndexed { i, q -> "${i + 1}. $q" }
-            dialog.setItems(rows.toTypedArray()) { _, i ->
-                val entry = queue[i]
-                val options = mutableListOf("Search in " + Aurora.name(apple), "Remove")
-                if (i > 0) options.add("Move to top")
-                AlertDialog.Builder(this).setTitle(entry)
-                    .setItems(options.toTypedArray()) { _, op ->
-                        if (op == 0) open(entry)
-                        else {
-                            queue.removeAt(i)
-                            if (op == 2) queue.add(0, entry)
-                            updateQueue()
-                            showQueue()
-                        }
-                    }.setNegativeButton("Back") { _, _ -> showQueue() }.show()
-            }
+    private val moods by lazy {
+        MoodLibrary(this) { entries ->
+            queue.clear()
+            queue.addAll(entries)
+            updateQueue()
+            if (entries.isNotEmpty()) showQueue()
         }
-        dialog.show()
+    }
+
+    private fun showQueue(extra: List<String> = emptyList()) {
+        QueueEditor(this, queue + extra, Aurora.name(apple), { entries ->
+            queue.clear()
+            queue.addAll(entries)
+            updateQueue()
+        }, { query -> open(query) }, moods).show()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -106,7 +125,7 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         findViewById<TextView>(R.id.provider).text = Aurora.name(apple)
-        findViewById<TextView>(R.id.featureName).text = Aurora.name(apple)
+        findViewById<TextView>(R.id.featureName).text = Aurora.name(apple) + if (ScreenLink.sending) "  ·  TV" else ""
         findViewById<View>(R.id.launchBrowserButton).contentDescription =
             getString(R.string.aurora_open, Aurora.name(apple))
     }
@@ -118,6 +137,10 @@ class MainActivity : Activity() {
     }
 
     private fun open(query: String = "") {
+        if (ScreenLink.sending) {
+            ScreenLink.send(if (apple) "APPLE" else "SPOTIFY", query)
+            return
+        }
         startActivity(Intent(this, BrowserActivity::class.java)
             .putExtra("apple", apple).putExtra("query", query))
     }
@@ -202,6 +225,7 @@ class MainActivity : Activity() {
         val color = android.graphics.Color.parseColor(
             arrayOf("#F9DB9F", "#D2B7FF", "#FFB591", "#9EE0FF")[index]
         )
+        Palette.home(this, index, color)
         val home = findViewById<TextView>(R.id.nav_home)
         home.setTextColor(color)
         home.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(color)
@@ -229,7 +253,10 @@ class MainActivity : Activity() {
         }
         row(R.id.am_close) { }
         row(R.id.am_switch, Aurora.name(apple)) { choose() }
+        row(R.id.am_link, ScreenLink.label()) { ScreenLink.menu(this) }
         row(R.id.am_queue, queue.size.toString()) { showQueue() }
+        row(R.id.am_timer, SleepTimer.label()) { SleepTimer.choose(this) }
+        row(R.id.am_command) { commandBox("") }
         row(R.id.am_saved, bookmarks.size.toString()) { library() }
         row(R.id.am_accent, accents[accentIndex]) {
             AlertDialog.Builder(this).setTitle(R.string.am_accent)
@@ -273,15 +300,15 @@ class MainActivity : Activity() {
     private fun speak() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.au_speak))
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a song or command")
         try {
             startActivityForResult(intent, 39)
         } catch (_: ActivityNotFoundException) {
             message(R.string.au_unsupported)
-            search()
+            commandBox("")
         } catch (_: SecurityException) {
             message(R.string.au_unsupported)
-            search()
+            commandBox("")
         }
     }
 
@@ -291,7 +318,76 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 39 && resultCode == RESULT_OK) {
             val q = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            search(q.orEmpty())
+            commandBox(q.orEmpty())
+        }
+    }
+
+    private fun commandBox(initial: String) {
+        val input = EditText(this).apply {
+            id = R.id.auroraCommand
+            hint = "Song or command"
+            setSingleLine(true)
+            filters = arrayOf(InputFilter.LengthFilter(1000))
+            setText(initial)
+            setSelection(text.length)
+        }
+        val review = AlertDialog.Builder(this)
+            .setTitle("Review command")
+            .setMessage("Try: open Spotify, Apple Music kholo, queue A then B, timer 15, volume down, open library. Other text opens Search.")
+            .setView(input).setNegativeButton("Cancel", null)
+            .setPositiveButton("Continue", null).show()
+        review.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val raw = input.text.toString().trim()
+            if (raw.isBlank()) {
+                input.error = "Enter a song or command"
+                return@setOnClickListener
+            }
+            val command = raw.lowercase(java.util.Locale.ROOT).trimEnd('.', '?', '!')
+            if ((command.startsWith("queue ") || command.startsWith("add to queue ")) && command !in listOf("queue kholo", "queue खोलो")) {
+                val start = if (command.startsWith("queue ")) 6 else 13
+                val entries = raw.drop(start).split(Regex("""(?i)\s+(?:then|phir|fir|फिर)\s+|\|"""))
+                    .map { it.trim() }.filter { it.isNotEmpty() }
+                if (entries.isEmpty() || entries.any { it.length > 120 } || queue.size + entries.size > 30) {
+                    input.error = "Up to 30 searches in total, 120 characters each"
+                    return@setOnClickListener
+                }
+                review.dismiss()
+                showQueue(entries)
+                return@setOnClickListener
+            }
+            review.dismiss()
+            when (command) {
+                "open spotify", "spotify kholo", "spotify खोलो", "open apple music", "apple music kholo", "apple music खोलो" -> {
+                    prefs.edit().putBoolean("apple", command.contains("apple")).apply()
+                    refresh()
+                    open()
+                }
+                "open library", "library kholo", "library खोलो" -> moods.browse { library() }
+                "open queue", "queue kholo", "queue खोलो" -> showQueue()
+                "volume up", "volume badhao", "volume बढ़ाओ" -> changeVolume(true)
+                "volume down", "volume kam karo", "volume कम करो" -> changeVolume(false)
+                "cancel timer", "timer band karo" -> SleepTimer.set(this, 0)
+                "sleep timer", "timer" -> SleepTimer.choose(this)
+                else -> {
+                    val time = Regex("""(?:sleep )?timer (\d{1,3})(?: min| minutes?)?""").matchEntire(command)
+                    if (time != null) SleepTimer.set(this, time.groupValues[1].toInt())
+                    else search(raw.replaceFirst(Regex("""(?i)^search\s+"""), ""))
+                }
+            }
+        }
+    }
+
+    private fun changeVolume(up: Boolean) {
+        val audio = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+        try {
+            if (audio.isVolumeFixed) {
+                Toast.makeText(this, "Use device volume controls", Toast.LENGTH_SHORT).show()
+            } else {
+                val direction = if (up) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER
+                audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, direction, android.media.AudioManager.FLAG_SHOW_UI)
+            }
+        } catch (_: SecurityException) {
+            Toast.makeText(this, "Use device volume controls", Toast.LENGTH_SHORT).show()
         }
     }
 }
