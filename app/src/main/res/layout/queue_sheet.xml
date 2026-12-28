@@ -1,0 +1,21 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/sg_panel" android:padding="16dp">
+    <TextView android:id="@+id/qTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#A6F1EE" android:textSize="20sp" android:paddingBottom="6dp"/>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Tap a track to edit, move or search." android:textColor="#CAE1DE" android:textSize="13sp"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <TextView android:id="@+id/qAdd" android:layout_width="0dp" android:layout_weight="2" android:layout_height="48dp" android:gravity="center" android:focusable="true" android:background="@drawable/au_touch" android:textColor="#90F8DC" android:text="+ Add songs"/>
+        <TextView android:id="@+id/qUndo" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:gravity="center" android:focusable="true" android:background="@drawable/au_touch" android:textColor="#F7F1E7" android:text="Undo"/>
+        <TextView android:id="@+id/qClear" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:gravity="center" android:focusable="true" android:background="@drawable/au_touch" android:textColor="#FFBAB7" android:text="Clear"/>
+    </LinearLayout>
+    <com.multimediabrowser.SilkWave android:layout_width="match_parent" android:layout_height="42dp" android:importantForAccessibility="no"/>
+<ListView android:id="@+id/qList" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:divider="@android:color/transparent" android:dividerHeight="5dp" android:listSelector="@drawable/au_focus" android:drawSelectorOnTop="false"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="6dp">
+        <TextView android:id="@+id/qCancel" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:gravity="center" android:focusable="true" android:background="@drawable/au_touch" android:textColor="#F7F1E7" android:text="Cancel"/>
+        <TextView android:id="@+id/qFinish" android:layout_width="0dp" android:layout_weight="1.5" android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center" android:focusable="true" android:background="@drawable/au_touch" android:textColor="#A6F1EE" android:text="Finish session"/>
+        <TextView android:id="@+id/qApply" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:gravity="center" android:focusable="true" android:background="@drawable/sg_active" android:textColor="#90F8DC" android:text="Apply"/>
+    </LinearLayout>
+</LinearLayout>

@@ -1,0 +1,6 @@
+<resources>
+    <item type="id" name="pairPhone"/>
+    <item type="id" name="linkQr"/>
+    <string name="am_link">Screen</string>
+    <string name="pair_device">Pair phone</string>
+</resources>

@@ -14,8 +14,8 @@ android {
         minSdk = 23
         targetSdk = 36
 
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "1.0.0-rc1"
     }
 
     buildTypes {
@@ -41,3 +41,10 @@ android {
         viewBinding = true
     }
 }
+// Aurora screen pairing
+dependencies {
+    implementation("com.google.zxing:core:3.4.1")
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+}
+
+dependencies { implementation("androidx.browser:browser:1.8.0") }
