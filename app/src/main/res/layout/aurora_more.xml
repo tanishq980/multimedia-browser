@@ -23,6 +23,10 @@
             android:minHeight="50dp" android:gravity="center_vertical" android:padding="12dp" android:layout_marginTop="5dp"
             android:background="@drawable/au_row" android:focusable="true" android:drawableStart="@drawable/aq_queue"
             android:drawablePadding="12dp" android:text="@string/am_queue" android:textSize="15sp" android:textColor="#EDF8F5"/>
+        <TextView android:id="@+id/am_music" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:minHeight="50dp" android:gravity="center_vertical" android:padding="12dp" android:layout_marginTop="5dp"
+            android:background="@drawable/aq_bg_mix" android:focusable="true" android:drawableStart="@drawable/aq_mix"
+            android:drawablePadding="12dp" android:text="Local music  ·  DJ Night" android:textSize="15sp" android:textColor="#FFE2EF"/>
         <TextView android:id="@+id/am_timer" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:minHeight="50dp" android:gravity="center_vertical" android:padding="12dp" android:layout_marginTop="5dp"
             android:background="@drawable/au_row" android:focusable="true" android:drawableStart="@drawable/aq_chill"

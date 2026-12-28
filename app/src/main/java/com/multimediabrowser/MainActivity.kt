@@ -255,6 +255,7 @@ class MainActivity : Activity(), ScreenLink.Target {
         row(R.id.am_switch, Aurora.name(apple)) { choose() }
         row(R.id.am_link, ScreenLink.label()) { ScreenLink.menu(this) }
         row(R.id.am_queue, queue.size.toString()) { showQueue() }
+        row(R.id.am_music) { startActivity(Intent(this, LocalMusicActivity::class.java)) }
         row(R.id.am_timer, SleepTimer.label()) { SleepTimer.choose(this) }
         row(R.id.am_command) { commandBox("") }
         row(R.id.am_saved, bookmarks.size.toString()) { library() }
