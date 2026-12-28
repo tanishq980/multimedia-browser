@@ -389,7 +389,7 @@ class MainActivity : Activity(), LinkSession.Target {
                 }.show()
         }
         row(R.id.am_about) {
-            AlertDialog.Builder(this).setTitle("sound.  ·  1.0.0-rc1").setMessage("Music browser for Android phone and TV. Local profile and library on this device. Each music service manages its own sign-in and playback.")
+            AlertDialog.Builder(this).setTitle("sound.  ·  1.0.0-rc2").setMessage("Music browser for Android phone and TV. Local profile and library on this device. Each music service manages its own sign-in and playback.")
                 .setPositiveButton(R.string.au_close, null).show()
         }
         val density = resources.displayMetrics.density
@@ -455,15 +455,10 @@ class MainActivity : Activity(), LinkSession.Target {
                 input.error = "Enter a song or command"
                 return@setOnClickListener
             }
-            val first = Regex("""(?i)^(?:.*?\s+)?(?:pehle|pehle toh|pahle|पहले|first)\s+(.+)$""").matchEntire(raw)
-            val normalized = if (first != null && Regex("""(?i)\s+(then|phir|fir|फिर|uske baad|उसके बाद)\s+""").containsMatchIn(raw))
-                "queue " + first.groupValues[1] else raw
-            val command = normalized.lowercase(java.util.Locale.ROOT).trimEnd('.', '?', '!')
-            if ((command.startsWith("queue ") || command.startsWith("add to queue ")) && command !in listOf("queue kholo", "queue खोलो")) {
-                val start = if (command.startsWith("queue ")) 6 else 13
-                val entries = normalized.drop(start).split(Regex("""(?i)\s+(?:then|phir|fir|फिर|uske baad|उसके बाद)\s+|\|"""))
-                    .map { it.trim() }.filter { it.isNotEmpty() }
-                if (entries.isEmpty() || entries.any { it.length > 120 } || queue.size + entries.size > 30) {
+            val command = raw.lowercase(java.util.Locale.ROOT).trimEnd('.', '?', '!')
+            val entries = PlaybackRules.draft(raw, queue.size)
+            if (entries != null) {
+                if (entries.isEmpty()) {
                     input.error = "Up to 30 searches in total, 120 characters each"
                     return@setOnClickListener
                 }

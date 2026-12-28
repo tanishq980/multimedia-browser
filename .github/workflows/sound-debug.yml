@@ -4,6 +4,7 @@ name: Sound Android debug
     branches: [main, feature/aurora-editorial-ui]
     paths:
       - 'app/**'
+      - 'checks/**'
       - 'gradle/**'
       - '*.gradle.kts'
       - 'gradle.properties'
@@ -28,6 +29,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Offline playback checks
+        run: |
+          mkdir -p "$RUNNER_TEMP/sound"
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/sound" app/src/main/java/com/multimediabrowser/PlaybackRules.java checks/SoundChecks.java
+          java -cp "$RUNNER_TEMP/sound" SoundChecks
       - name: Build and check size
         shell: bash
         run: |

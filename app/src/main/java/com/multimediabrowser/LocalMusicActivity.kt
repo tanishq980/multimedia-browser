@@ -33,7 +33,7 @@ class LocalMusicActivity : Activity() {
     private val focus = AudioManager.OnAudioFocusChangeListener { if (it < 0) lostFocus() }
     private val clock = Handler(Looper.getMainLooper())
     private val tracks = mutableListOf<Uri>()
-    private val lyrics = mutableMapOf<Uri,List<Pair<Int,String>>>()
+    private val lyrics = mutableMapOf<Uri,List<PlaybackRules.Cue>>()
     private val room by lazy { ListeningRoom(this) }
     private var awaiting: ListeningRoom.Frame? = null
     private var index = 0
@@ -147,7 +147,7 @@ class LocalMusicActivity : Activity() {
                         }
                     }
                     require(used < bytes.size)
-                    parseLyrics(String(bytes,0,used,Charsets.UTF_8))
+                    PlaybackRules.parseLyrics(String(bytes,0,used,Charsets.UTF_8))
                 }.getOrNull()
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed && song in tracks) {
@@ -157,21 +157,6 @@ class LocalMusicActivity : Activity() {
                 }
             }
         }
-    }
-
-    private fun parseLyrics(text: String): List<Pair<Int,String>> {
-        val tag = Regex("""\[(\d{1,3}):([0-5]\d)(?:[.:](\d{1,3}))?]""")
-        val rows = mutableListOf<Pair<Int,String>>()
-        for (line in text.lineSequence()) {
-            val words = tag.replace(line,"").trim().take(250)
-            for (m in tag.findAll(line)) {
-                val g = m.groupValues
-                val ms = (g[1].toInt()*60+g[2].toInt())*1000 + g[3].padEnd(3,'0').toInt()
-                if (rows.size >= 5000) break
-                rows.add(ms to words)
-            }
-        }
-        return rows.sortedBy { it.first }
     }
 
     private fun load(position: Int, auto: Boolean) {
@@ -289,8 +274,7 @@ class LocalMusicActivity : Activity() {
                 val t = pos/1000f
                 if (sky.night && sky.time != t) { sky.time = t; sky.invalidate() }
                 val line = lyrics[tracks[index]]?.let { rows ->
-                    val i = rows.binarySearchBy(pos) { it.first }
-                    rows.getOrNull(if (i >= 0) i else -i-2)?.second
+                    PlaybackRules.lineAt(rows,pos)
                 }
                 if (line != null || pos/1000 != lastSecond) {
                     val display = line ?: (stamp(pos) + "  /  " + stamp(seek.max))

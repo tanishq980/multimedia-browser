@@ -53,9 +53,7 @@ internal class NightMode(
                 SleepTimer.check()
             }
             val elapsed = (SystemClock.elapsedRealtime()-since).coerceAtLeast(0)
-            val base = if (active) 1f - fade*(elapsed/30000f).coerceIn(0f,1f) else 1f
-            val end = if (active && left > 0) (left/60000f).coerceIn(0f,1f) else 1f
-            val desired = (limit * base * end).coerceIn(0f,1f)
+            val desired = PlaybackRules.gain(active,elapsed,left,fade,limit)
             if (lastGain != desired) {
                 lastGain = desired.coerceIn(lastGain-.025f,lastGain+.025f)
                 volume(lastGain)
