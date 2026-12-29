@@ -187,11 +187,12 @@ internal class SoundDock(private val host:Activity, private val web:WebView, roo
         val counts=data.optString("diagnostic")
         if(counts.matches(Regex("[0-9]{1,3}(/[0-9]{1,3}){7}"))){
             val extra=data.optString("probe").takeIf { it.matches(Regex("[0-9]{1,3}(/[0-9]{1,3}){5}")) } ?: "0/0/0/0/0/0"
-            val mode=data.optString("mode").takeIf { it in listOf("none","unknown","disabled","range","media","display") } ?: "unknown"
-            val prior=data.optString("prior").takeIf { it in listOf("absent","ready","disabled") } ?: "absent"
-            val probe="$report | $counts | $extra | seek=$mode previous=$prior"
+            val mode=data.optString("mode").takeIf { it in listOf("none","unknown","disabled","range","media","display","ambiguous") } ?: "unknown"
+            val prior=data.optString("prior").takeIf { it in listOf("absent","ready","disabled","ambiguous") } ?: "absent"
+            val copies=data.optString("copies").takeIf { it.matches(Regex("[0-9]{1,3}(/[0-9]{1,3}){3}")) } ?: "0/0/0/0"
+            val probe="$report | $counts | $extra | seek=$mode previous=$prior copies=$copies"
             if(probe!=lastProbe){
-                android.util.Log.i("SoundDock19",probe)
+                android.util.Log.i("SoundDock21",probe)
                 lastProbe=probe
             }
             report+=" · $counts"

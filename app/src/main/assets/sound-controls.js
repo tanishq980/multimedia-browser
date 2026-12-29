@@ -83,6 +83,13 @@
       b.addEventListener('click',s.handler,{capture:true,once:true});
     }
   }
+  // A responsive page may leave two copies in the DOM. Never change disabled state.
+  function resolve(nodes,ok){
+    const seen=Array.from(new Set(nodes.filter(visible)));
+    const live=seen.filter(ok);
+    return {node:live.length===1?live[0]:live.length===0?seen[0]:null,
+      total:seen.length,enabled:live.length};
+  }
   function button(key,labels){
     const direct=apple?null:find('button[data-testid="'+key+'"],[role="button"][data-testid="'+key+'"]');
     if(direct) return direct;
@@ -94,7 +101,10 @@
       /^(next track|previous track|next song|previous song|pause track|resume track|pause song|resume song)$/.test(label(x)));
     return unique.length===1 ? unique[0] : null;
   }
-  const prev=button('control-button-skip-back',['previous','previous song','previous track','skip back']);
+  const prevLabels=['previous','previous song','previous track','skip back'];
+  const prevDirect=apple?[]:all('button[data-testid="control-button-skip-back"],[role="button"][data-testid="control-button-skip-back"]');
+  const prevGroup=resolve(prevDirect.concat(controls.filter(b=>prevLabels.includes(label(b)))),allowed);
+  const prev=prevGroup.total?prevGroup.node:button('control-button-skip-back',prevLabels);
   const next=button('control-button-skip-forward',['next','next song','next track','skip forward']);
   const toggle=button('control-button-playpause',['play','pause','play track','pause track','resume','resume track','pause song','resume song']) || (!controls.length && matched.length===1 ? matched[0] : null);
   const attr=(el,k)=>el && el.getAttribute && el.getAttribute(k) || '';
@@ -108,12 +118,15 @@
   }
   const unrelated=x=>/volume|loudness|balance|speed|zoom|brightness|sound level/i.test(
     [label(x),attr(x,'name'),attr(x,'data-testid'),attr(x,'aria-labelledby')].join(' '));
-  const directTime=(!apple && find('[data-testid="playback-progressbar"] input[type="range"],[data-testid="playback-progressbar"] [role="slider"],input[type="range"][aria-label="Seek"],[role="slider"][aria-label="Seek"],input[data-testid="playback-progressbar"]'));
+  const directTime=apple?[]:all('[data-testid="playback-progressbar"] input[type="range"],[data-testid="playback-progressbar"] [role="slider"],input[type="range"][aria-label="Seek"],[role="slider"][aria-label="Seek"],input[data-testid="playback-progressbar"]');
   const timelines=rangesOnPage.filter(x=>!unrelated(x) && (
     /^(seek|seek bar|seek slider|playback position|track position|song position|playback progress|track progress|song progress|seek in track|seek in song|timeline)$/.test(label(x)) ||
     /^(playback-progressbar|playback-position|seek-bar|seek-slider|track-progress)$/.test(attr(x,'data-testid')) ||
     (x.closest(scope) && /^(position|progress)$/.test(label(x))) || !!stamp(x)));
-  const time=directTime && !unrelated(directTime)?directTime:timelines.length===1?timelines[0]:null;
+  const timeGroup=resolve(directTime.concat(timelines).filter(x=>!unrelated(x)),
+    x=>allowed(x)&&!x.readOnly&&attr(x,'aria-readonly')!=='true');
+  const time=timeGroup.node;
+  const copies=[prevGroup.total,prevGroup.enabled,timeGroup.total,timeGroup.enabled].map(n=>Math.min(999,n)).join('/');
   const times=stamp(time);
   const media = all('audio,video').filter(x=>x.readyState>0 && !x.ended && !x.muted && x.volume>0);
   const playing=media.filter(x=>!x.paused);
@@ -192,7 +205,7 @@
     candidates.filter(b=>!!b.querySelector && !!b.querySelector('svg')).length,
     all('input[type="range"],[role="slider"]').length,all('iframe').filter(visible).length]
     .map(n=>Math.min(999,n)).join('/');
-  const mode=!time?(rangesOnPage.length?'unknown':'none'):!allowed(time)?'disabled':slider?'range':native?'media':'display';
-  const prior=!prev?'absent':allowed(prev)?'ready':'disabled';
-  return {mode,prior,probe,diagnostic,showDock,showJumps,title,active,play,prev:!!allowed(prev),next:!!allowed(next),seek,ratio,length,pos,note,flags,reason};
+  const mode=timeGroup.enabled>1?'ambiguous':!time?(rangesOnPage.length?'unknown':'none'):!allowed(time)?'disabled':slider?'range':native?'media':'display';
+  const prior=prevGroup.enabled>1?'ambiguous':!prev?'absent':allowed(prev)?'ready':'disabled';
+  return {copies,mode,prior,probe,diagnostic,showDock,showJumps,title,active,play,prev:!!allowed(prev),next:!!allowed(next),seek,ratio,length,pos,note,flags,reason};
 })
