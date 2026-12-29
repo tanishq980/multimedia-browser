@@ -11,7 +11,7 @@ import java.util.concurrent.Executors
 internal object BrowserPreferences {
     private val writer = Executors.newSingleThreadExecutor()
     fun flushCookies() {
-        val manager=CookieManager.getInstance()
+        val manager=runCatching { CookieManager.getInstance() }.getOrNull() ?: return
         writer.execute { runCatching { manager.flush() } }
     }
     fun lite(a: Activity): Boolean {
@@ -23,7 +23,10 @@ internal object BrowserPreferences {
     fun cleanup(a: Activity, web: WebView) {
         val prefs=Aurora.prefs(a)
         val now=System.currentTimeMillis()
-        if (BrowserRules.clearOnExit(prefs.getBoolean("clean3",false),a.isFinishing,
+        val policy=StoragePanel.policy(a)
+        if(policy==0 || !a.isFinishing || a.isChangingConfigurations)return
+        val free=if(policy==1)0L else runCatching { a.filesDir.usableSpace }.getOrDefault(0L)
+        if (BrowserRules.shouldClean(policy,free,a.isFinishing,
                 a.isChangingConfigurations,now,prefs.getLong("lastClean3",0))) {
             runCatching { web.clearCache(true) }.onSuccess {
                 prefs.edit().putLong("lastClean3",now).apply()
@@ -34,10 +37,10 @@ internal object BrowserPreferences {
         val prefs=Aurora.prefs(a)
         val levels=arrayOf("Automatic","Lite","Standard")
         val mode=prefs.getInt("performance3",0).coerceIn(0,2)
-        val auto=prefs.getBoolean("clean3",false)
+        val modeLabel=StoragePanel.label(a)
         val history=prefs.getBoolean("recentsOn3",true)
         val labels=arrayOf("Performance · "+levels[mode],
-            "Daily cache cleanup · "+if(auto) "On" else "Off",
+            "Web cache · "+modeLabel,
             "Remember recent platforms · "+if(history) "On" else "Off",
             "Clear recent platforms")
         fun forget() {
@@ -52,12 +55,7 @@ internal object BrowserPreferences {
                             d.dismiss()
                             options(a)
                         }.setNegativeButton("Cancel",null).show()
-                    1 -> AlertDialog.Builder(a).setTitle("Daily cache cleanup")
-                        .setMessage("Clear shared WebView resources when you close the built-in player, at most once every 24 hours. Websites may use more data next time. This does not request deletion of cookies or playlists.")
-                        .setPositiveButton(if(auto) "Turn off" else "Turn on") { _,_ ->
-                            prefs.edit().putBoolean("clean3",!auto).apply()
-                            options(a)
-                        }.setNegativeButton("Cancel",null).show()
+                    1 -> StoragePanel.choose(a) { options(a) }
                     2 -> {
                         prefs.edit().putBoolean("recentsOn3",!history).apply()
                         if(history) forget()

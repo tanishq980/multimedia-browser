@@ -27,9 +27,9 @@ if($LASTEXITCODE -ne 0){throw 'Signing failed'}
 & $signer verify --verbose --print-certs $signed
 if($LASTEXITCODE -ne 0){throw 'Signature check failed'}
 if((Get-Item $signed).Length -ge 50000000){throw 'Size limit reached'}
-$releaseFolder='D:\Sound\Releases\v1.0.0-rc3'
+$releaseFolder='D:\Sound\Releases\v1.0.0-rc14'
 New-Item -ItemType Directory -Force -Path $releaseFolder | Out-Null
-$out=Join-Path $releaseFolder ('Sound-1.0.0-rc3-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'.apk')
+$out=Join-Path $releaseFolder ('Sound-1.0.0-rc14-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'.apk')
 Copy-Item -LiteralPath $signed -Destination $out
 (Get-FileHash -LiteralPath $out -Algorithm SHA256).Hash | Set-Content -Encoding ascii "$out.sha256"
 Write-Host "Signed candidate: $out"

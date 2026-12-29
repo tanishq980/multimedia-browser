@@ -61,6 +61,8 @@ class LocalMusicActivity : Activity() {
         seek.isEnabled = false
         sky.lite = prefs.getBoolean("musicLite",BrowserPreferences.lite(this))
         sky.night = intent.getBooleanExtra("enableDj",false) || prefs.getBoolean("djNight",false)
+        sky.scene=prefs.getInt("studioScene",0).coerceIn(0,2)
+        action(R.id.studio14){studio()}
         updateModes()
         SleepTimer.attach(this)
         action(R.id.localRoom) { room.menu() }
@@ -91,6 +93,76 @@ class LocalMusicActivity : Activity() {
         if (state == null && intent.getBooleanExtra("nightMenu",false)) night.menu()
     }
 
+    private var repeatMode=0
+    private var lyricDelay=0
+    private val repeats=listOf("Off","One track","All tracks")
+    private val scenes=listOf("Aurora","Amber vinyl","Neon orbit")
+    private fun studio(){
+        val choices=listOf("Repeat · "+repeats[repeatMode],"DJ scene · "+scenes[sky.scene],
+            "Lyrics timing · "+lyricDelay+" ms","Back 10 seconds","Forward 10 seconds",
+            "Track EQ & presets","Night timer","Sync Room")
+        AlertDialog.Builder(this).setTitle("Studio").setAdapter(SoundRows(this,choices)){_,which->
+            when(which){
+                0 -> if(room.following)note("Host controls repeat") else
+                    AlertDialog.Builder(this).setTitle("Repeat this session")
+                        .setSingleChoiceItems(repeats.toTypedArray(),repeatMode){d,i->repeatMode=i;d.dismiss()}
+                        .setNegativeButton("Cancel",null).show()
+                1 -> AlertDialog.Builder(this).setTitle("DJ scene")
+                    .setSingleChoiceItems(scenes.toTypedArray(),sky.scene){d,i->
+                        sky.scene=i
+                        sky.night=true
+                        prefs.edit().putInt("studioScene",i).apply()
+                        updateModes()
+                        d.dismiss()
+                    }.setNegativeButton("Cancel",null).show()
+                2 -> timing()
+                3,4 -> {
+                    val snapshot=snapshot()
+                    if(snapshot==null)note("Open a local track first")
+                    else if(room.following)note("Host controls position")
+                    else player?.seekTo(StudioRules.jump(snapshot.position,snapshot.duration,which==4))
+                }
+                5 -> equalizer()
+                6 -> night.menu()
+                7 -> room.menu()
+            }
+        }.setNegativeButton("Close",null).show()
+    }
+    private fun timing(){
+        if(!ready || lyrics[tracks[index]]==null){note("Load timed lyrics with LRC first");return}
+        val song=tracks[index]
+        val key="delay14_"+eqKey()
+        val base=lyricDelay
+        val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(32,18,32,18)}
+        val display=TextView(this)
+        val bar=SeekBar(this).apply{max=100;progress=50+base/100;contentDescription="Lyrics delay"}
+        box.addView(display)
+        box.addView(bar)
+        fun preview(value:Int){
+            display.text=when{
+                value==0 -> "Original timing"
+                value<0 -> "Earlier by "+(-value)+" ms"
+                else -> "Later by "+value+" ms"
+            }
+            if(tracks.getOrNull(index)==song){lyricDelay=value;lastSecond=-1}
+        }
+        preview(base)
+        bar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+            override fun onProgressChanged(b:SeekBar,n:Int,user:Boolean){preview((n-50)*100)}
+            override fun onStartTrackingTouch(b:SeekBar){}
+            override fun onStopTrackingTouch(b:SeekBar){}
+        })
+        var saved=false
+        val dialog=AlertDialog.Builder(this).setTitle("Lyrics timing").setView(box)
+            .setPositiveButton("Save for track"){_,_->
+                val value=(bar.progress-50)*100
+                prefs.edit().putInt(key,value).apply()
+                saved=true
+            }.setNegativeButton("Cancel",null).setNeutralButton("Reset",null).create()
+        dialog.setOnDismissListener{if(!saved && tracks.getOrNull(index)==song)preview(base)}
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{bar.progress=50}
+    }
     private fun updateModes() {
         label(R.id.localNight).text = if (sky.night) "DJ Night  •" else "DJ Night"
         label(R.id.localLite).text = if (sky.lite) "Lite  •" else "Lite"
@@ -163,6 +235,7 @@ class LocalMusicActivity : Activity() {
         releaseTrack()
         lastSecond = -1
         index = position
+        lyricDelay=prefs.getInt("delay14_"+eqKey(),0).coerceIn(-5000,5000)
         val uri = tracks[index]
         label(R.id.localTitle).text = "Opening track ${index+1}…"
         label(R.id.localLine).text = ""
@@ -189,7 +262,8 @@ class LocalMusicActivity : Activity() {
         p.setOnCompletionListener {
             if (p === player && ready) {
                 if (room.following) return@setOnCompletionListener
-                if (index < tracks.lastIndex && visible) load(index+1,true)
+                val nextIndex=StudioRules.advance(index,tracks.size,repeatMode)
+                if (nextIndex>=0 && visible) load(nextIndex,true)
                 else {
                     audio.abandonAudioFocus(focus)
                     label(R.id.localPlay).text = "Replay"
@@ -274,7 +348,7 @@ class LocalMusicActivity : Activity() {
                 val t = pos/1000f
                 if (sky.night && sky.time != t) { sky.time = t; sky.invalidate() }
                 val line = lyrics[tracks[index]]?.let { rows ->
-                    PlaybackRules.lineAt(rows,pos)
+                    PlaybackRules.lineAt(rows,StudioRules.lyricTime(pos,lyricDelay))
                 }
                 if (line != null || pos/1000 != lastSecond) {
                     val display = line ?: (stamp(pos) + "  /  " + stamp(seek.max))
@@ -285,8 +359,32 @@ class LocalMusicActivity : Activity() {
             clock.postDelayed(this, if (!ready || p?.isPlaying != true) 250L else if (sky.lite) 100L else 40L)
         }
     }
-    override fun onResume() { super.onResume(); visible = true; night.resume(); clock.post(tick) }
-    override fun onPause() { visible = false; night.pause(); clock.removeCallbacks(tick); pauseTrack(); super.onPause() }
+    private val quickVoice:HeySound by lazy {
+        HeySound(this,{visible && Aurora.prefs(this).getBoolean("quick9",false)},{ _ -> }){ words ->
+            val op=PhraseGate.transport(words)
+            when {
+                words.trim().equals("stop listening",true) -> stopVoice()
+                words.trim().lowercase(java.util.Locale.ROOT) in listOf("volume up","volume down") -> {
+                    val direction=if(words.trim().endsWith("up",true)) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+                    try { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC,direction,AudioManager.FLAG_SHOW_UI) }
+                    catch(_:SecurityException){note("Use the device volume keys")}
+                }
+                op.isEmpty() -> note("Try play the song or stop the song")
+                room.following -> note("The room host controls playback")
+                !ready || player==null -> note("Choose a local track first")
+                op=="play" && player?.isPlaying!=true -> toggle()
+                op=="pause" && player?.isPlaying==true -> pauseTrack()
+                else -> note(if(op=="play") "Already playing" else "Already paused")
+            }
+        }
+    }
+    private fun stopVoice(){quickVoice.disable();note("Hey Sound off")}
+    override fun onWindowFocusChanged(hasFocus:Boolean){
+        super.onWindowFocusChanged(hasFocus)
+        if(hasFocus)quickVoice.refresh() else quickVoice.pauseFocus()
+    }
+    override fun onResume() { super.onResume(); visible = true; quickVoice.resume(); night.resume(); clock.post(tick) }
+    override fun onPause() { visible = false; quickVoice.pause(); night.pause(); clock.removeCallbacks(tick); pauseTrack(); super.onPause() }
     override fun onDestroy() { night.destroy(); SleepTimer.detach(this); room.close(); releaseTrack(); super.onDestroy() }
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode in listOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,KeyEvent.KEYCODE_MEDIA_NEXT,
@@ -402,6 +500,26 @@ class LocalMusicActivity : Activity() {
                 })
                 panel.addView(slider)
             }
+            val presets=Button(this).apply{
+                text="Presets · preview"
+                isAllCaps=false
+                setOnClickListener{
+                    if(player===p){
+                        val names=arrayOf("Balanced","Bass","Vocal","Air")
+                        AlertDialog.Builder(this@LocalMusicActivity).setTitle("EQ preset")
+                            .setItems(names){_,choice->
+                                if(player===p && eq===unit) runCatching{
+                                    sliders.forEachIndexed{i,bar->
+                                        val hz=unit.getCenterFreq(i.toShort())/1000
+                                        val level=StudioRules.band(choice,hz).coerceIn(range[0].toInt(),range[1].toInt())
+                                        bar.progress=level-range[0].toInt()
+                                    }
+                                }.onFailure{note("Preset unavailable on this output")}
+                            }.setNegativeButton("Cancel",null).show()
+                    }
+                }
+            }
+            panel.addView(presets,0)
             val dialog = AlertDialog.Builder(this).setTitle("Track EQ")
                 .setView(ScrollView(this).apply { addView(panel) })
                 .setPositiveButton("Save for track") { _, _ ->

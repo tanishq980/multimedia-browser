@@ -60,11 +60,11 @@ foreach ($id in @('am_timer','am_accent','am_command')) {
         adb shell input text 'queue%sAlpha%sthen%sBeta'
         if ((Get-AuroraNode 'auroraCommand').text -ne 'queue Alpha then Beta') { throw 'Could not enter test command' }
         Invoke-AuroraTap 'button1'
-        if ((Get-AuroraNode 'qTitle').text -notmatch '2/30') { throw 'Expected two draft entries after cold start' }
+        if ((Get-AuroraNode 'qTitle').text -notmatch '2/30') { throw 'Expected two queue entries after cold start' }
         Invoke-AuroraTap 'qCancel'
     } else {
         Invoke-AuroraTap 'button2'
     }
     $null = Get-AuroraNode 'nav_more'
 }
-Write-Host 'PASS: Timer and themes opened, typed command created two draft rows, draft cancelled.' -ForegroundColor Green
+Write-Host 'PASS: Timer and themes opened, typed command added two temporary queue entries.' -ForegroundColor Green

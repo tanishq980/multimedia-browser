@@ -5,7 +5,16 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 
 class BrowserClient(private val started: () -> Unit, private val pageFailed: () -> Unit) : WebViewClient() {
+    private val persist=Runnable { com.multimediabrowser.BrowserPreferences.flushCookies() }
+    override fun onPageFinished(view:WebView,url:String) {
+        super.onPageFinished(view,url)
+        if(url.startsWith("https://",true) && url==view.url){
+            view.removeCallbacks(persist)
+            view.postDelayed(persist,650L)
+        }
+    }
     override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+        view.removeCallbacks(persist)
         started()
     }
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {

@@ -77,7 +77,7 @@ internal class NightMode(
     fun resume() {
         visible = true
         SleepTimer.check()
-        refresh()
+        if (BrowserRules.needsNightRefresh(active,timer,shade.alpha,targetShade,lastGain,limit)) refresh()
         val command = spoken
         spoken = null
         if (command != null) handle(command)
@@ -97,7 +97,7 @@ internal class NightMode(
     private fun note(msg: String) = Toast.makeText(host,msg,Toast.LENGTH_SHORT).show()
     private fun start(minutes: Int) {
         if (minutes !in 1..180) { note("Choose 1 to 180 minutes"); return }
-        if (!active) since = SystemClock.elapsedRealtime()
+        since = SystemClock.elapsedRealtime()
         active = true
         timer = minutes.toLong()
         targetShade = selectedDim
@@ -146,6 +146,20 @@ internal class NightMode(
             parent.addView(label,lp)
         }
         for(minutes in listOf(15,30,60)) button(choices,"$minutes min"){ start(minutes) }
+        button(body,"Custom timer · 1 to 180 minutes"){
+            val input=EditText(host).apply{
+                inputType=android.text.InputType.TYPE_CLASS_NUMBER
+                hint="Minutes"
+                filters=arrayOf(android.text.InputFilter.LengthFilter(3))
+            }
+            val custom=AlertDialog.Builder(host).setTitle("Night timer").setView(input)
+                .setPositiveButton("Start",null).setNegativeButton("Cancel",null).show()
+            custom.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                val length=input.text.toString().toIntOrNull()?:0
+                if(length in 1..180){custom.dismiss();start(length)}
+                else input.error="Enter 1 to 180 minutes"
+            }
+        }
         fun slider(title:String,maxValue:Int,initial:Int,change:(Int)->Unit) {
             val caption=text(title,14f)
             body.addView(caption,-1,dp(28))
@@ -199,7 +213,7 @@ internal class NightMode(
         if (code == Activity.RESULT_OK) spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (visible) resume()
     }
-    private fun handle(raw: String) {
+    fun handle(raw: String) {
         val cmd = raw.lowercase(Locale.ROOT).trim().trimEnd('.','!','?').replace(Regex("""\s+""")," ")
         when (cmd) {
             "night off","night mode off","night mode band karo","नाइट मोड बंद करो","cancel timer" -> off()

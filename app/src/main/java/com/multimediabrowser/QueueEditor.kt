@@ -42,11 +42,12 @@ internal class QueueEditor(
             if (history.isNotEmpty()) {
                 draft.clear()
                 draft.addAll(history.removeAt(history.lastIndex))
+                commit(draft.toList())
                 render()
             }
         }
         bind(R.id.qClear) {
-            AlertDialog.Builder(host).setMessage("Clear this draft? You can undo before applying.")
+            AlertDialog.Builder(host).setMessage("Clear this temporary queue? You can undo before closing.")
                 .setPositiveButton("Clear") { _, _ -> change(0) { draft.clear() } }
                 .setNegativeButton("Cancel", null).show()
         }
@@ -85,12 +86,13 @@ internal class QueueEditor(
         if (history.size >= 30) history.removeAt(0)
         history.add(draft.toList())
         operation()
+        commit(draft.toList())
         render(position)
     }
 
     private fun actions(i: Int) {
         val options = linkedMapOf<String, () -> Unit>()
-        options["Apply and search in $provider"] = { applyDraft(); search(draft[i]) }
+        options["Search in $provider"] = { applyDraft(); search(draft[i]) }
         options["Edit"] = { edit(i) }
         fun move(to: Int) = change(to) { draft.add(to, draft.removeAt(i)) }
         if (i > 0) options["Move up"] = { move(i - 1) }

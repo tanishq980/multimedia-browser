@@ -89,9 +89,23 @@ internal open class LinkSession(private val room: RoomCallbacks? = null) {
     fun menu(host: Activity) {
         val s = current
         if (s != null) {
-            val choices = if (sending) arrayOf("TV Home", "Disconnect") else arrayOf("Disconnect")
+            val actions=linkedMapOf<String,String>()
+            if(sending){
+                actions["Play on TV"]="PLAY"
+                actions["Pause on TV"]="PAUSE"
+                actions["Dim TV player"]="DIM"
+                actions["Restore TV brightness"]="LIGHT"
+                actions["Open Spotify"]="SPOTIFY"
+                actions["Open Apple Music"]="APPLE"
+                actions["TV Home"]="HOME"
+            }
+            actions["Disconnect"]="EXIT"
+            val choices=actions.keys.toTypedArray()
             AlertDialog.Builder(host).setTitle(label()).setItems(choices) { _, i ->
-                if (choices[i] == "Disconnect") disconnect() else send("HOME", "")
+                val action=actions.getValue(choices[i])
+                if(current===s){
+                    if(action=="EXIT")disconnect() else if(sending)send(action,"")
+                }
             }.setNegativeButton("Close", null).show()
             return
         }
@@ -176,9 +190,10 @@ internal open class LinkSession(private val room: RoomCallbacks? = null) {
                         if (action == "BUSY") main.post { if (current === s) notice("Bring the TV app to the front and retry") }
                         continue
                     }
-                    require(action in listOf("HOME", "APPLE", "SPOTIFY"))
+                    require(StudioRules.remote(action))
                     val query = input.readUTF()
                     require(query.length <= 120 && query.none { it.isISOControl() })
+                    require(query.isEmpty() || action=="APPLE" || action=="SPOTIFY")
                     main.post {
                         if (current === s) {
                             val receiver = target?.get() as? Target

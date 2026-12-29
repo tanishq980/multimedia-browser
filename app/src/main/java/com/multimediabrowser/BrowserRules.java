@@ -6,6 +6,35 @@ import java.util.List;
 /** No Android dependency. History stores provider names only, never request URLs. */
 public final class BrowserRules {
     private BrowserRules() {}
+    public static boolean needsNightRefresh(boolean active, long timer, float alpha,
+                                            float target, float gain, float limit) {
+        return active || timer != 0 || alpha != target || gain != limit;
+    }
+    public static String returnSummary(int bits) {
+        if (bits < 0 || bits > 31) return "Check expired or page changed.";
+        if ((bits & 1) == 0) return "No visible player signal. Audio may still be playing.";
+        String result = "Player detected.";
+        if ((bits & 2) != 0) result += " Pause event.";
+        if ((bits & 4) != 0) result += " Waiting for data.";
+        if ((bits & 8) != 0) result += " Playback started or resumed.";
+        if ((bits & 16) != 0) result += " Network stall event.";
+        if (bits == 1) result += " No pause or buffering event observed.";
+        return result;
+    }
+    private static boolean spotify(String url) {
+        if (url == null) return false;
+        try {
+            java.net.URI u = java.net.URI.create(url);
+            String authority = u.getRawAuthority();
+            return "https".equalsIgnoreCase(u.getScheme()) &&
+                ("open.spotify.com".equalsIgnoreCase(authority) ||
+                 "open.spotify.com:443".equalsIgnoreCase(authority));
+        } catch (IllegalArgumentException malformed) { return false; }
+    }
+    public static boolean canAskForMedia(String page, String origin, String[] resources) {
+        return spotify(page) && spotify(origin) && resources != null && resources.length == 1 &&
+            "android.webkit.resource.PROTECTED_MEDIA_ID".equals(resources[0]);
+    }
     public static List<String> recent(String chosen, List<String> previous, List<String> visible) {
         List<String> result = new ArrayList<>();
         if (visible.contains(chosen)) result.add(chosen);
@@ -23,6 +52,15 @@ public final class BrowserRules {
         if (mode == 1) return true;
         if (mode == 2) return false;
         return lowRam || (totalBytes > 0 && totalBytes <= 2L*1024*1024*1024);
+    }
+    public static int cachePolicy(int saved,boolean previousDaily){
+        if(saved==-1)return previousDaily?1:0;
+        return saved>=0 && saved<=4?saved:0;
+    }
+    public static boolean shouldClean(int policy,long free,boolean closing,boolean rotating,long now,long last){
+        long limit=policy==2?1L:policy==3?2L:policy==4?5L:0L;
+        boolean eligible=policy==1 || (limit>0 && free>0 && free<limit*1073741824L);
+        return clearOnExit(eligible,closing,rotating,now,last);
     }
     public static boolean clearOnExit(boolean enabled, boolean closing, boolean rotating,
                                      long now, long last) {

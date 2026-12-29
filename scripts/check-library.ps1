@@ -55,7 +55,9 @@ function Invoke-AuroraTap([string]$Id) {
 Invoke-AuroraTap 'nav_more'
 $before = (Get-AuroraNode 'am_queue').text
 Invoke-AuroraTap 'am_queue'
+$addedForTest = $false
 if ((Get-AuroraNode 'qFinish').enabled -ne 'true') {
+    $addedForTest = $true
     Invoke-AuroraTap 'qAdd'
     $null = Get-AuroraNode 'qInput'
     adb shell input text AuroraDraftCheck
@@ -68,6 +70,7 @@ $null = Get-AuroraNode 'moodName'
 $null = Get-AuroraNode 'moodPicker'
 Invoke-AuroraTap 'button2'
 $null = Get-AuroraNode 'qTitle'
+if ($addedForTest) { Invoke-AuroraTap 'qUndo' }
 Invoke-AuroraTap 'qCancel'
 Invoke-AuroraTap 'nav_more'
 $after = (Get-AuroraNode 'am_queue').text

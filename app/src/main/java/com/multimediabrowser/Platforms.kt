@@ -21,6 +21,7 @@ internal object Platforms {
         "JioSaavn" to "https://www.jiosaavn.com/"
     )
     private val domain = Regex("""(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}""")
+    fun searchable(a:Activity)=sites.keys.filterNot { it in hidden(a) }
     private fun custom(a: Activity) = Aurora.prefs(a).getStringSet("hubDomains",emptySet<String>())
         .orEmpty().filter { it.length <= 120 && domain.matches(it) }.sorted()
     private fun names(a: Activity) = sites.keys.toList() + custom(a)
