@@ -29,6 +29,11 @@ internal class QueueEditor(
         dialog.setContentView(root)
         dialog.setCanceledOnTouchOutside(false)
         Aurora.style(root)
+        val tone=Studio20.accent(host)
+        Studio20.glass(root,tone)
+        Studio20.title(root.findViewById<TextView>(R.id.qTitle))
+        root.findViewById<TextView>(R.id.qAdd).setTextColor(tone)
+        Studio20.primary(root.findViewById<TextView>(R.id.qFinish),tone)
         fun bind(id: Int, action: () -> Unit) {
             root.findViewById<View>(id).setOnClickListener { action() }
         }
@@ -68,6 +73,8 @@ internal class QueueEditor(
 
     private fun render(position: Int = 0) {
         root.findViewById<TextView>(R.id.qTitle).text = "Temporary queue  ·  ${draft.size}/30"
+        root.findViewById<TextView>(R.id.queueHelp20).text=if(draft.isEmpty())
+            "Add songs in listening order" else "$provider  ·  Tap an entry to search or edit"
         list.adapter = ArrayAdapter<String>(host, R.layout.queue_entry,
             draft.mapIndexed { i, song -> "${i + 1}.  $song" })
         if (draft.isNotEmpty()) list.setSelection(position.coerceIn(0, draft.lastIndex))

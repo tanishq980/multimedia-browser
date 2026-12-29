@@ -58,6 +58,13 @@ class LocalMusicActivity : Activity() {
         Aurora.style(findViewById<View>(android.R.id.content))
         sky = findViewById(R.id.localSky)
         seek = findViewById(R.id.localSeek)
+        val tone=Studio20.accent(this)
+        Studio20.title(label(R.id.localTitle))
+        Studio20.glass(label(R.id.localPlay).parent as View,tone)
+        Studio20.glass(findViewById<View>(R.id.localTools),tone)
+        Studio20.primary(label(R.id.localPlay),tone)
+        label(R.id.localLine).setTextColor(tone)
+        seek.progressTintList=android.content.res.ColorStateList.valueOf(tone)
         seek.isEnabled = false
         sky.lite = prefs.getBoolean("musicLite",BrowserPreferences.lite(this))
         sky.night = intent.getBooleanExtra("enableDj",false) || prefs.getBoolean("djNight",false)
@@ -172,6 +179,7 @@ class LocalMusicActivity : Activity() {
 
     private fun expand(on: Boolean) {
         expanded = on
+        sky.wideCover=on
         findViewById<View>(R.id.localTools).visibility = if (on) View.GONE else View.VISIBLE
         label(R.id.localFull).text = if (on) "Restore" else "Full"
         window.decorView.systemUiVisibility = if (on)

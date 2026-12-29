@@ -24,4 +24,10 @@
       </LinearLayout>
     </ScrollView>
   </FrameLayout>
+  <LinearLayout android:id="@+id/mini19" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_margin="6dp" android:padding="5dp" android:gravity="center_vertical" android:visibility="gone" android:background="@drawable/lagoon19">
+    <TextView android:id="@+id/miniTitle19" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="6dp" android:maxLines="2" android:ellipsize="end" android:focusable="true" android:background="@drawable/au_touch" android:textColor="#FFF0DC" android:textSize="15sp"/>
+    <Button android:id="@+id/miniPlay19" android:layout_width="70dp" android:layout_height="48dp" android:background="@drawable/mint19" android:textColor="#0C231D" android:textAllCaps="false" android:textSize="14sp" android:padding="0dp"/>
+    <Button android:id="@+id/miniNext19" android:layout_width="56dp" android:layout_height="48dp" android:background="@drawable/au_touch" android:textColor="#F2FAF8" android:text="Next" android:textAllCaps="false" android:padding="0dp"/>
+    <Button android:id="@+id/miniHide19" android:layout_width="48dp" android:layout_height="48dp" android:background="@drawable/au_touch" android:textColor="#C2DCD4" android:text="×" android:contentDescription="Hide mini player" android:textSize="22sp" android:padding="0dp"/>
+  </LinearLayout>
 </LinearLayout>

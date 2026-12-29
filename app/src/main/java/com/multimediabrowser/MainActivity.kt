@@ -340,6 +340,13 @@ class MainActivity : Activity(), LinkSession.Target {
             arrayOf("#A4F7EE", "#D2B7FF", "#FFB591", "#9EE0FF", prefs.getString("customAccent", "#8DF0CA") ?: "#8DF0CA")[index]
         )
         Palette.home(this, index, color)
+        val tone=Studio20.accent(this)
+        Studio20.glass(findViewById<View>(R.id.auroraDock),tone)
+        findViewById<View>(R.id.auroraArt).clipToOutline=false
+        (findViewById<View>(R.id.auroraArt).parent as? android.widget.FrameLayout)?.let {
+            if(it.background!=null)it.clipToOutline=true
+        }
+        findViewById<TextView>(R.id.sessionQueue).setTextColor(tone)
         val home = findViewById<TextView>(R.id.nav_home)
         home.setTextColor(color)
         home.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(color)
@@ -349,6 +356,8 @@ class MainActivity : Activity(), LinkSession.Target {
         )
         findViewById<ImageButton>(R.id.nav_voice).imageTintList = android.content.res.ColorStateList.valueOf(color)
         findViewById<View>(R.id.launchBrowserButton).backgroundTintList = tint
+        if(resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT)
+            (findViewById<View>(R.id.launchBrowserButton) as? TextView)?.let { Studio20.primary(it,tone) }
     }
 
     private fun bright(hex: String): Boolean {
@@ -411,7 +420,7 @@ class MainActivity : Activity(), LinkSession.Target {
         row(R.id.am_command) { commandBox("") }
         row(R.id.am_saved, bookmarks.size.toString()) { library() }
         row(R.id.am_accent, accents[accentIndex]) {
-            AlertDialog.Builder(this).setTitle(R.string.am_accent)
+            val picker=AlertDialog.Builder(this).setTitle(R.string.am_accent)
                 .setSingleChoiceItems(accents, accentIndex) { dialog, i ->
                     if (i == 4) {
                         dialog.dismiss()
@@ -422,6 +431,15 @@ class MainActivity : Activity(), LinkSession.Target {
                     applyAccent()
                     dialog.dismiss()
                 }.setNegativeButton(R.string.au_cancel, null).show()
+            picker.listView.post {
+                val list=picker.listView
+                val swatches=listOf("#A0F3CC","#D2B7FF","#FFB591","#9EE0FF",prefs.getString("customAccent","#8DF0CA")?:"#8DF0CA")
+                for(i in 0 until list.childCount){
+                    val row=list.getChildAt(i) as? TextView ?: continue
+                    val hex=swatches.getOrNull(i+list.firstVisiblePosition) ?: continue
+                    row.setTextColor(android.graphics.Color.parseColor(hex))
+                }
+            }
         }
         val motion = prefs.getBoolean("micMotion", true)
         row(R.id.am_motion, if (motion) "On" else "Off") {
@@ -437,7 +455,7 @@ class MainActivity : Activity(), LinkSession.Target {
                 }.show()
         }
         row(R.id.am_about) {
-            AlertDialog.Builder(this).setTitle("sound.  ·  1.0.0-rc14").setMessage("Music browser for Android phone and TV. Local profile and library on this device. Each music service manages its own sign-in and playback.")
+            AlertDialog.Builder(this).setTitle("sound.  ·  1.0.0-rc20").setMessage("Music browser for Android phone and TV. Local profile and library on this device. Each music service manages its own sign-in and playback.")
                 .setPositiveButton(R.string.au_close, null).show()
         }
         val density = resources.displayMetrics.density
