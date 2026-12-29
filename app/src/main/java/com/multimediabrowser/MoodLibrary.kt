@@ -92,8 +92,24 @@ internal class MoodLibrary(
         val labels = listOf("Saved searches") + categories.map { mood ->
             "$mood  ·  ${items.count { it.mood == mood }}"
         }
-        val title = if (items.isEmpty()) "Library · Use Finish session to save a playlist" else "Library · By mood"
-        AlertDialog.Builder(host).setTitle(title)
+        val density=host.resources.displayMetrics.density
+        val pad=(20*density).toInt()
+        val heading=android.widget.LinearLayout(host).apply {
+            orientation=android.widget.LinearLayout.VERTICAL
+            setPadding(pad,pad,pad,pad/2)
+            addView(android.widget.TextView(host).apply {
+                text="Library"
+                textSize=28f
+                Studio20.title(this)
+            })
+            addView(android.widget.TextView(host).apply {
+                text=if(items.isEmpty()) "Choose Finish session in Queue to save a playlist."
+                    else "${items.size} saved  ·  ${categories.size} moods"
+                textSize=14f
+                setTextColor(Studio20.accent(host))
+            })
+        }
+        val librarySheet=AlertDialog.Builder(host).setCustomTitle(heading)
             .setAdapter(SoundRows(host,labels)) { _, i ->
                 if (i == 0) savedSearches()
                 else {
@@ -105,6 +121,9 @@ internal class MoodLibrary(
                         .setNegativeButton("Back") { _, _ -> browse(savedSearches) }.show()
                 }
             }.setNegativeButton("Close", null).show()
+        librarySheet.window?.setGravity(android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL)
+        librarySheet.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF0C191B.toInt()))
+        librarySheet.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(Studio20.accent(host))
     }
 
     private fun inspect(item: Saved) {

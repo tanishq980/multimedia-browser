@@ -15,11 +15,21 @@ class NightSky(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     var lite = false
     var night = false
     var scene = 0
+    var wideCover=false
+        set(value){ field=value; invalidate() }
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
         val r = min(w,h) * .30f
+        if (!night && wideCover && w>0f && h>0f) {
+            val factor=max(w/cover.intrinsicWidth.coerceAtLeast(1),h/cover.intrinsicHeight.coerceAtLeast(1))
+            val dx=cover.intrinsicWidth*factor/2f
+            val dy=cover.intrinsicHeight*factor/2f
+            cover.setBounds((w/2-dx).toInt(),(h/2-dy).toInt(),(w/2+dx).toInt(),(h/2+dy).toInt())
+            cover.draw(canvas)
+            return
+        }
         if (!night) {
             val side = min(w,h)*.90f
             val box=RectF((w-side)/2,(h-side)/2,(w+side)/2,(h+side)/2)

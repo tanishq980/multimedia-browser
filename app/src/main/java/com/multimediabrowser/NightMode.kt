@@ -125,10 +125,12 @@ internal class NightMode(
             gravity=android.view.Gravity.CENTER
             setTextColor(Color.WHITE)
         }
-        val countdown=text("",30f)
-        val moon=ImageView(host).apply { setImageResource(R.drawable.sg_moon) }
+        val gold=Color.parseColor("#FFD293")
+        Studio20.glass(body,gold,true)
+        val countdown=text("",30f).also { Studio20.title(it) }
+        val moon=ImageView(host).apply { setImageResource(R.drawable.sg_moon); setColorFilter(gold) }
         body.addView(moon,-1,dp(36))
-        body.addView(SilkWave(host,null),-1,dp(54))
+        body.addView(text(if(local) "Screen dimming and local audio fade" else "Screen dimming only",13f).apply { setTextColor(gold) },-1,dp(34))
         body.addView(countdown,-1,dp(48))
         val choices=LinearLayout(host)
         body.addView(choices,-1,dp(52))
@@ -164,12 +166,15 @@ internal class NightMode(
             val caption=text(title,14f)
             body.addView(caption,-1,dp(28))
             val bar=SeekBar(host).apply {
+                progressTintList=android.content.res.ColorStateList.valueOf(gold)
+                thumbTintList=android.content.res.ColorStateList.valueOf(gold)
                 contentDescription=title
                 max=maxValue
                 progress=initial
+                caption.text="$title   $initial%"
                 setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(v:SeekBar,value:Int,user:Boolean) {
-                        if(user) { change(value); refresh() }
+                        if(user) { caption.text="$title   $value%"; change(value); refresh() }
                     }
                     override fun onStartTrackingTouch(v:SeekBar) {}
                     override fun onStopTrackingTouch(v:SeekBar) {}
@@ -197,6 +202,9 @@ internal class NightMode(
             settings.edit().putFloat("nightFade56",fade).putFloat("nightDim56",selectedDim).apply()
         }
         dialog.show()
+        dialog.window?.setGravity(android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL)
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.parseColor("#1B120E")))
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(gold)
         ticker.run()
     }
     private fun mic() {

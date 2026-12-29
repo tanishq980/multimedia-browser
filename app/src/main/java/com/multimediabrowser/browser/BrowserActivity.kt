@@ -1,5 +1,7 @@
 package com.multimediabrowser.browser
 
+import com.multimediabrowser.Studio20
+import android.widget.Button
 import android.app.Activity
 import android.app.Dialog
 import android.content.Intent
@@ -169,8 +171,9 @@ class BrowserActivity : Activity(), LinkSession.Target {
 
     override fun onResume() {
         super.onResume()
+        foreground19=true
         hands.resume()
-        if(controls.isShowing) dock.start()
+        if(controls.isShowing || !miniHidden19) dock.start()
         night.resume()
         ScreenLink.resume(this)
     }
@@ -181,6 +184,7 @@ class BrowserActivity : Activity(), LinkSession.Target {
     }
 
     override fun onPause() {
+        foreground19=false
         hands.pause()
         closePrompt()
         dock.stop()
@@ -554,6 +558,8 @@ class BrowserActivity : Activity(), LinkSession.Target {
             }.show()
     }
 
+    private var miniHidden19=false
+    private var foreground19=false
     private fun setupPanel() {
         val button=findViewById<View>(R.id.soundFloat7)
         button.setOnClickListener { openPanel() }
@@ -570,7 +576,40 @@ class BrowserActivity : Activity(), LinkSession.Target {
             setDimAmount(.34f)
         }
         dock=SoundDock(this,web,body)
-        controls.setOnDismissListener { dock.stop() }
+        val tone=Studio20.accent(this)
+        Studio20.glass(body,tone)
+        Studio20.glass(findViewById<View>(R.id.mini19),tone)
+        Studio20.primary(findViewById<TextView>(R.id.miniPlay19),tone)
+        Studio20.primary(body.findViewById<TextView>(R.id.soundToggle6),tone)
+        Studio20.title(body.findViewById<TextView>(R.id.soundTrack6))
+        val full=body.findViewById<Button>(R.id.full20)
+        val cover=body.findViewById<View>(R.id.cover20)
+        cover.clipToOutline=true
+        full.setOnClickListener {
+            val large=cover.visibility!=View.VISIBLE
+            val dm=resources.displayMetrics
+            cover.layoutParams=cover.layoutParams.apply { height=minOf((dm.heightPixels*.39f).toInt(),(350*dm.density).toInt()) }
+            cover.visibility=if(large) View.VISIBLE else View.GONE
+            full.text=if(large) "Mini" else "Full"
+            val width=if(large) ViewGroup.LayoutParams.MATCH_PARENT else minOf((480*dm.density).toInt(),(dm.widthPixels*.95f).toInt())
+            controls.window?.setLayout(width,if(large) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT)
+            (body as? android.widget.ScrollView)?.scrollTo(0,0)
+        }
+        val extras=body.findViewById<View>(R.id.extras19)
+        val expand=body.findViewById<Button>(R.id.expand19)
+        expand.setOnClickListener {
+            val opening=extras.visibility!=View.VISIBLE
+            extras.visibility=if(opening) View.VISIBLE else View.GONE
+            expand.text=if(opening) "Less" else "More controls"
+        }
+        findViewById<View>(R.id.miniTitle19).setOnClickListener { openPanel() }
+        findViewById<View>(R.id.miniHide19).setOnClickListener {
+            miniHidden19=true
+            dock.stop()
+        }
+        controls.setOnDismissListener {
+            if(!foreground19 || miniHidden19) dock.stop()
+        }
         fun bind(id:Int,action:()->Unit){
             body.findViewById<View>(id).setOnClickListener { controls.dismiss();action() }
         }
@@ -595,12 +634,18 @@ class BrowserActivity : Activity(), LinkSession.Target {
         val metrics=resources.displayMetrics
         val width=minOf((480*metrics.density).toInt(),(metrics.widthPixels*.95f).toInt())
         panelRoot.findViewById<TextView>(R.id.wake8).text=if(Aurora.prefs(this).getBoolean("wake8",false)) "Hey Sound · On" else "Hey Sound · Set up"
+        panelRoot.findViewById<View>(R.id.extras19).visibility=View.GONE
+        panelRoot.findViewById<Button>(R.id.expand19).text="More controls"
+        (panelRoot as? android.widget.ScrollView)?.scrollTo(0,0)
+        miniHidden19=false
+        panelRoot.findViewById<View>(R.id.cover20).visibility=View.GONE
+        panelRoot.findViewById<Button>(R.id.full20).text="Full"
         controls.show()
         controls.window?.setLayout(width,ViewGroup.LayoutParams.WRAP_CONTENT)
         panelRoot.findViewById<TextView>(R.id.detail7).text="$service  ·  Timer: "+SleepTimer.label()
         panelRoot.findViewById<TextView>(R.id.queue7).text="Queue  ·  "+queue.size
         panelRoot.findViewById<TextView>(R.id.tv7).text=ScreenLink.label()
-        panelRoot.findViewById<View>(R.id.trackTools12).requestFocus()
+        panelRoot.findViewById<View>(R.id.queue7).requestFocus()
         dock.start()
     }
 
