@@ -14,12 +14,9 @@ foreach($path in @($align,$signer)) { if(!(Test-Path -LiteralPath $path)){throw 
 if($LASTEXITCODE -ne 0){throw 'Release build failed'}
 $unsigned=Get-Item 'app\build\outputs\apk\release\app-release-unsigned.apk'
 if(!(Test-Path -LiteralPath $KeyStore)){
-    New-Item -ItemType Directory -Force -Path (Split-Path $KeyStore) | Out-Null
-    Write-Host "Creating a local key at $KeyStore. Use a unique password. Keep a private offline backup of the key and password."
-    & keytool -genkeypair -keystore $KeyStore -storetype PKCS12 -alias sound -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=Sound Android'
-    if($LASTEXITCODE -ne 0){throw 'Key setup failed'}
+    throw 'Original signing key missing. Restore your RC1 keystore from a private backup.'
 }
-$dir=Join-Path $env:TEMP ('SoundSign-'+[guid]::NewGuid().ToString())
+$dir=Join-Path 'D:\Sound\Temp' ('SoundSign-'+[guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $dir | Out-Null
 $aligned=Join-Path $dir 'aligned.apk'
 $signed=Join-Path $dir 'signed.apk'
@@ -30,7 +27,9 @@ if($LASTEXITCODE -ne 0){throw 'Signing failed'}
 & $signer verify --verbose --print-certs $signed
 if($LASTEXITCODE -ne 0){throw 'Signature check failed'}
 if((Get-Item $signed).Length -ge 50000000){throw 'Size limit reached'}
-$out=Join-Path $env:USERPROFILE ('Downloads\Sound-1.0.0-rc1-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'.apk')
+$releaseFolder='D:\Sound\Releases\v1.0.0-rc14'
+New-Item -ItemType Directory -Force -Path $releaseFolder | Out-Null
+$out=Join-Path $releaseFolder ('Sound-1.0.0-rc14-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'.apk')
 Copy-Item -LiteralPath $signed -Destination $out
 (Get-FileHash -LiteralPath $out -Algorithm SHA256).Hash | Set-Content -Encoding ascii "$out.sha256"
 Write-Host "Signed candidate: $out"

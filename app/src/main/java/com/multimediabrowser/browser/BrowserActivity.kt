@@ -1,6 +1,16 @@
 package com.multimediabrowser.browser
 
 import android.app.Activity
+import android.app.Dialog
+import android.content.Intent
+import android.view.Gravity
+import android.view.Window
+import android.speech.RecognizerIntent
+import com.multimediabrowser.MoodLibrary
+import com.multimediabrowser.QueueEditor
+import com.multimediabrowser.PlaybackRules
+import com.multimediabrowser.VoiceRules
+import com.multimediabrowser.HeySound
 import android.app.AlertDialog
 import android.net.Uri
 import android.os.Build
@@ -8,11 +18,14 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
+import android.webkit.PermissionRequest
 import android.webkit.WebView
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import com.multimediabrowser.Aurora
+import com.multimediabrowser.BrowserRules
+import com.multimediabrowser.BrowserPreferences
 import com.multimediabrowser.Platforms
 import com.multimediabrowser.R
 import com.multimediabrowser.SleepTimer
@@ -22,15 +35,22 @@ import com.multimediabrowser.ScreenLink
 import com.multimediabrowser.LinkSession
 
 class BrowserActivity : Activity(), LinkSession.Target {
+    private lateinit var dock: SoundDock
     private lateinit var night: NightMode
 
     @Deprecated("Platform result callback")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
+        if (requestCode == 7008 && resultCode == RESULT_OK) {
+            val words=data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if(!words.isNullOrBlank()) runVoice(words)
+        }
         if (requestCode == 5454) night.result(resultCode,data)
     }
 
     private lateinit var web: WebView
+    private lateinit var recovery: View
+    private var lastSearch = ""
     private var service = "Spotify"
     private var pendingPlatform: String? = null
 
@@ -44,17 +64,26 @@ class BrowserActivity : Activity(), LinkSession.Target {
         val progress = findViewById<ProgressBar>(R.id.loadingProgress)
         Aurora.style(findViewById<View>(R.id.webSwitch))
         BrowserConfig.configure(web)
-        web.webViewClient = BrowserClient {
-            if (!isDestroyed && !isFinishing) {
-                pendingPlatform = null
-                Platforms.note(this,"Page unavailable. Check connection and tap Reload, or use Options > Login mode.")
-                if ((resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
-                    android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) {
-                    findViewById<View>(R.id.reload).requestFocus()
-                }
-            }
+        queue.addAll(state?.getStringArrayList("queue7") ?: intent.getStringArrayListExtra("queue7") ?: arrayListOf<String>())
+        if (state?.getBoolean("queueEdited7")==true) publishQueue()
+        setupPanel()
+        recovery = findViewById(R.id.recovery3)
+        Aurora.style(recovery)
+        lastSearch = if (state==null) intent.getStringExtra("query").orEmpty() else ""
+        Platforms.record(this,service)
+        findViewById<View>(R.id.retry3).setOnClickListener { navigate(service,lastSearch) }
+        findViewById<View>(R.id.switch3).setOnClickListener { switchService() }
+        findViewById<View>(R.id.tab3).setOnClickListener {
+            if (Platforms.tab(this,service)) finish()
         }
+        web.webViewClient = BrowserClient({ dock.pageChanged(); closePrompt(); showRecovery(false) },{ showRecovery(true) })
         web.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest) {
+                askMedia(request)
+            }
+            override fun onPermissionRequestCanceled(request: PermissionRequest) {
+                if (pendingMedia === request) closePrompt(true)
+            }
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 progress.progress = newProgress
                 progress.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
@@ -68,50 +97,116 @@ class BrowserActivity : Activity(), LinkSession.Target {
             if(previous==null) switchService() else pick(previous)
             true
         }
-        val bar = listOf(R.id.backButton,R.id.webSwitch,R.id.reload,R.id.homeButton,R.id.options)
+        val bar = listOf(R.id.backButton,R.id.webSwitch,R.id.reload,R.id.homeButton,R.id.soundFloat7)
         for ((index,id) in bar.withIndex()) {
             val control=findViewById<View>(id)
             control.nextFocusLeftId=bar.getOrNull(index-1) ?: id
             control.nextFocusRightId=bar.getOrNull(index+1) ?: id
             control.nextFocusDownId=R.id.browserWebView
         }
-        web.nextFocusUpId=R.id.webSwitch
-        findViewById<View>(R.id.reload).setOnClickListener { web.reload() }
+        web.nextFocusUpId=R.id.soundFloat7
+        statusEvent("BUILT_IN")
+        findViewById<View>(R.id.reload).setOnClickListener { if(recovery.visibility==View.VISIBLE) navigate(service,lastSearch) else web.reload() }
         findViewById<View>(R.id.homeButton).setOnClickListener { finish() }
-        findViewById<View>(R.id.options).setOnClickListener { menu() }
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT
             ) { back() }
         }
         if (state == null || web.restoreState(state) == null) {
-            web.loadUrl(Platforms.url(service,intent.getStringExtra("query").orEmpty()))
+            web.loadUrl(Platforms.url(service,lastSearch))
         }
         updateTitle(web.url)
         night = NightMode(this,false,{ _ -> },{ _ -> })
         SleepTimer.attach(this)
     }
 
+    private val hands by lazy {
+        HeySound(this,{ ::web.isInitialized && web.isShown && com.multimediabrowser.Platforms.detect(android.net.Uri.parse(web.url.orEmpty()).host.orEmpty())!=null },{ on ->
+            findViewById<TextView>(R.id.soundFloat7)?.text=if(on) "● sound." else "sound."
+        },::runVoice)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onRequestPermissionsResult(requestCode:Int, permissions:Array<out String>, grantResults:IntArray) {
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        if(requestCode==HeySound.REQUEST) hands.permissionResult()
+    }
+
+    private fun runVoice(words:String) {
+        val text=VoiceRules.clean(words)
+        val cmd=text.lowercase(java.util.Locale.ROOT)
+        val entries=VoiceRules.entries(text,queue.size)
+        val minutes=VoiceRules.minutes(cmd)
+        fun notifyVoice(t:String) { Toast.makeText(this,t,Toast.LENGTH_SHORT).show() }
+        val name=Platforms.command(this,cmd)
+        when {
+            cmd in listOf("stop listening","hands free off","hey sound off","mic band karo") -> { hands.disable();notifyVoice("Hey Sound off") }
+            cmd in listOf("open queue","queue kholo","queue खोलो","क्यू खोलो") -> editQueue()
+            cmd in listOf("undo last song","last song hatao") -> if(queue.isNotEmpty()) {
+                queue.removeAt(queue.lastIndex)
+                publishQueue()
+                notifyVoice("Removed last queue entry")
+            } else notifyVoice("Queue empty")
+            entries!=null && entries.isEmpty() -> notifyVoice("Queue limit: 30 entries, 120 characters each")
+            entries!=null -> {
+                queue.addAll(entries)
+                publishQueue()
+                notifyVoice("Added ${entries.size} · Temporary queue ${queue.size}")
+            }
+            cmd in listOf("volume up","volume badhao","awaz badhao","आवाज बढ़ाओ","वॉल्यूम बढ़ाओ") -> volume(true)
+            cmd in listOf("volume down","volume kam karo","awaz kam karo","आवाज कम करो","वॉल्यूम कम करो") -> volume(false)
+            cmd in listOf("cancel timer","timer band karo") -> SleepTimer.set(this,0)
+            com.multimediabrowser.PhraseGate.transport(cmd).isNotEmpty() -> dock.voice(com.multimediabrowser.PhraseGate.transport(cmd))
+            minutes>=0 -> SleepTimer.set(this,minutes)
+            cmd in listOf("timer","sleep timer") -> SleepTimer.choose(this)
+            cmd.startsWith("night mode") || cmd in listOf("dim screen","lights on","night off","screen dim karo","light badhao") -> night.handle(cmd)
+            name!=null -> pick(name)
+            cmd.startsWith("search ") && text.length>7 -> navigate(service,text.drop(7).take(120))
+            else -> notifyVoice("Try volume down, timer 15, search, or queue Alpha then Beta")
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        hands.resume()
+        if(controls.isShowing) dock.start()
         night.resume()
         ScreenLink.resume(this)
     }
 
+    override fun onWindowFocusChanged(hasFocus:Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if(hasFocus) hands.refresh() else hands.pauseFocus()
+    }
+
     override fun onPause() {
+        hands.pause()
+        closePrompt()
+        dock.stop()
         night.pause()
-        android.webkit.CookieManager.getInstance().flush()
         ScreenLink.pause(this)
         super.onPause()
     }
 
+    override fun onStop() {
+        super.onStop()
+        // Brief focus changes need not initiate a disk flush.
+        BrowserPreferences.flushCookies()
+    }
+
     override fun linkChanged() {
-        findViewById<View>(R.id.options).contentDescription = "Options · " + ScreenLink.label()
+        if(controls.isShowing) panelRoot.findViewById<TextView>(R.id.tv7).text=ScreenLink.label()
     }
 
     override fun receive(action: String, query: String) {
         if (action == "HOME") { finish(); return }
-        navigate(Aurora.name(action == "APPLE"),query)
+        when(action){
+            "PLAY","PAUSE" -> dock.voice(action.lowercase(java.util.Locale.ROOT))
+            "DIM" -> night.handle("dim screen")
+            "LIGHT" -> night.handle("lights on")
+            "APPLE","SPOTIFY" -> navigate(Aurora.name(action=="APPLE"),query)
+        }
     }
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
@@ -136,18 +231,54 @@ class BrowserActivity : Activity(), LinkSession.Target {
         val detected = Platforms.detect(host)
         if (pendingPlatform==detected || web.progress==100) pendingPlatform=null
         if (pendingPlatform==null && detected != null && service != detected && web.progress==100) {
+            lastSearch = ""
+            Platforms.record(this,detected)
             service = detected
             Platforms.remember(this,service)
         }
         val label = detected ?: if (host.isEmpty()) service else "Web"
         findViewById<TextView>(R.id.webService).text = "$label  ▾"
         findViewById<TextView>(R.id.webHost).text = host
+        hands.refresh()
         findViewById<View>(R.id.webSwitch).contentDescription = "$label, $host, switch platform"
     }
 
+    private fun showRecovery(failed: Boolean) {
+        if (isFinishing || isDestroyed) return
+        val visible = recovery.visibility == View.VISIBLE
+        if (visible == failed) return
+        recovery.animate().cancel()
+        recovery.alpha = 1f
+        if (failed && !BrowserPreferences.lite(this)) {
+            recovery.alpha = 0.65f
+            recovery.animate().alpha(1f).setDuration(180L).start()
+        }
+        recovery.visibility = if(failed) View.VISIBLE else View.GONE
+        web.visibility = if(failed) View.INVISIBLE else View.VISIBLE
+        for (id in listOf(R.id.soundFloat7)) {
+            findViewById<View>(id).nextFocusDownId = if(failed) R.id.retry3 else R.id.browserWebView
+        }
+        if(failed) {
+            pendingPlatform=null
+            findViewById<TextView>(R.id.recoveryText3).text =
+                "Check your network, then retry $service. A browser tab uses a separate session."
+            findViewById<View>(R.id.retry3).requestFocus()
+        } else if (!web.isInTouchMode) web.requestFocus()
+    }
+
     private fun navigate(name: String, query: String) {
+        val active=Platforms.detect(Uri.parse(web.url.orEmpty()).host.orEmpty())
+        if (BrowserRules.keepPage(active,name,query,recovery.visibility==View.VISIBLE,pendingPlatform!=null)) {
+            Platforms.remember(this,name)
+            Platforms.record(this,name)
+            service=name
+            return
+        }
+        showRecovery(false)
+        lastSearch=query
+        Platforms.record(this,name)
         web.stopLoading()
-        android.webkit.CookieManager.getInstance().flush()
+        BrowserPreferences.flushCookies()
         pendingPlatform = name
         service = name
         Platforms.remember(this,name)
@@ -163,11 +294,319 @@ class BrowserActivity : Activity(), LinkSession.Target {
         } else navigate(name,"")
     }
 
-    private fun switchService() = Platforms.picker(this,{},::pick)
+    private fun switchService() = Platforms.picker(this,{
+        val selected=Platforms.selected(this)
+        if (Platforms.browserMode(this,selected)) finish()
+        else if (selected!=service) navigate(selected,"")
+    },::pick)
+
+    private var pendingMedia: PermissionRequest? = null
+    private var prompt: AlertDialog? = null
+    private var mediaStatus = "No protected media request seen"
+        set(value) {
+            field = value
+            statusEvent(when(value) {
+                "Permission granted" -> "GRANTED"
+                "Permission declined" -> "DECLINED"
+                "Request outside allowed scope" -> "OUT_OF_SCOPE"
+                "Waiting for choice" -> "PROMPT"
+                else -> "INTERRUPTED"
+            })
+        }
+
+    private fun statusEvent(code:String) {
+        android.util.Log.i("SoundCheck41","RC41 " + code)
+    }
+    private var declined = false
+
+    private fun eligible(r: PermissionRequest) =
+        !isFinishing && !isDestroyed && web.isShown &&
+        BrowserRules.canAskForMedia(web.url, r.origin.toString(), r.resources)
+
+    private fun closePrompt(canceled: Boolean = false) {
+        val r = pendingMedia ?: return
+        pendingMedia = null
+        prompt?.dismiss()
+        prompt = null
+        mediaStatus = "Request interrupted"
+        if (!canceled) r.deny()
+    }
+
+    private fun decide(r: PermissionRequest, allow: Boolean) {
+        if (pendingMedia !== r) return
+        pendingMedia = null
+        prompt = null
+        if (allow && eligible(r)) {
+            r.grant(arrayOf(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID))
+            mediaStatus = "Permission granted"
+        } else {
+            declined = !allow
+            mediaStatus = if (allow) "Page changed" else "Permission declined"
+            r.deny()
+        }
+    }
+
+    private fun askMedia(r: PermissionRequest) {
+        if (!eligible(r) || pendingMedia != null || declined) {
+            if (!declined && pendingMedia == null && r.resources.contains(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID))
+                mediaStatus = "Request outside allowed scope"
+            r.deny()
+            return
+        }
+        pendingMedia = r
+        mediaStatus = "Waiting for choice"
+        prompt = AlertDialog.Builder(this)
+            .setTitle("Allow Spotify protected playback?")
+            .setMessage("open.spotify.com wants to use a protected media identifier to request playback licenses. This may identify your device to this site. Access is limited to this WebView.")
+            .setPositiveButton("Allow") { _, _ -> decide(r,true) }
+            .setNegativeButton("Decline") { _, _ -> decide(r,false) }
+            .setOnCancelListener { decide(r,false) }
+            .show()
+    }
+
+    private var monitoring = false
+    // Optional, one-shot, event-only observation. No polling and no audio access.
+    private fun checkReturn() {
+        val page = web.url
+        if (!BrowserRules.canAskForMedia(page,"https://open.spotify.com",arrayOf(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID))) {
+            monitoring = false
+            Toast.makeText(this,"Open Spotify in the built-in player first.",Toast.LENGTH_LONG).show()
+            return
+        }
+        val reading = monitoring
+        val script = if (reading) """(function(){
+            if(location.origin!=='https://open.spotify.com')return -1;
+            var f=window.__soundCheck5;
+            return typeof f==='function'?f():-1;
+        })()""" else """(function(){
+            if(location.origin!=='https://open.spotify.com')return -1;
+            if(typeof window.__soundCheck5==='function')window.__soundCheck5();
+            var bits=document.querySelector('audio,video')?1:0;
+            var names=['pause','waiting','playing','stalled'], until=Date.now()+120000;
+            function observe(e){
+                if(!(e.target instanceof HTMLMediaElement))return;
+                bits|=1|(2<<names.indexOf(e.type));
+            }
+            names.forEach(function(n){document.addEventListener(n,observe,true)});
+            var timer=setTimeout(finish,120000);
+            function finish(){
+                clearTimeout(timer);
+                names.forEach(function(n){document.removeEventListener(n,observe,true)});
+                delete window.__soundCheck5;
+                return Date.now()>=until?-1:bits;
+            }
+            window.__soundCheck5=finish;
+            return 1;
+        })()"""
+        web.evaluateJavascript(script) { value ->
+            if (isFinishing || isDestroyed || page!=web.url) return@evaluateJavascript
+            val flags=value?.toIntOrNull() ?: -1
+            monitoring=!reading && flags==1
+            if(monitoring) {
+                Toast.makeText(this,"Lock for 30 seconds. Unlock, then Playback status → View check within 2 minutes.",Toast.LENGTH_LONG).show()
+            } else {
+                AlertDialog.Builder(this).setTitle("Unlock check")
+                    .setMessage(BrowserRules.returnSummary(flags)+"\n\nEvents cover the whole check. They cannot confirm what you heard or identify the cause.")
+                    .setPositiveButton("Close",null).show()
+            }
+        }
+    }
+
+    private fun showPlaybackStatus() {
+        val summary = "Spotify protected media in this player: $mediaStatus.\nControls: ${dock.report}"
+        val sheet = AlertDialog.Builder(this).setTitle("Sound RC8 · Built-in")
+            .setNeutralButton(if (monitoring) "View check" else "Unlock check") { _,_ -> checkReturn() }
+            .setMessage(summary)
+            .setPositiveButton("Close",null).show()
+        if (!BrowserRules.canAskForMedia(web.url,"https://open.spotify.com",arrayOf(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID))) {
+            statusEvent("OTHER_PAGE")
+            sheet.setMessage(summary + "\n\nOpen the Spotify player page first.")
+            return
+        }
+        val before = web.url
+        // Only inspect browser capabilities and exposed element state, never account or track data.
+        val query = """(function(){
+            if (location.origin !== 'https://open.spotify.com') return 0;
+            var eme = typeof navigator.requestMediaKeySystemAccess === 'function';
+            var media = document.querySelectorAll('audio,video'), state=0;
+            for(var i=0;i<media.length;i++){
+                var m=media[i];
+                if(!m.paused && !m.ended && m.readyState>=2){state=3;break;}
+                state=Math.max(state,m.error ? 2 : 1);
+            }
+            return (eme ? 20 : 10) + state;
+        })()"""
+        web.evaluateJavascript(query) { result ->
+            if (isFinishing || isDestroyed || !sheet.isShowing || before != web.url) return@evaluateJavascript
+            val code = result?.toIntOrNull() ?: 0
+            if (code !in 10..13 && code !in 20..23) {
+                statusEvent("UNKNOWN")
+                sheet.setMessage(summary + "\n\nCould not read player state.")
+                return@evaluateJavascript
+            }
+            val api = if (code >= 20) "available" else "unavailable"
+            val state = listOf("No exposed media element","Idle or loading","Media element error","Active media element")[code%10]
+            statusEvent("CHECK_" + code)
+            sheet.setMessage(summary + "\n\nProtected media API: $api\n$state\n\nThese signals cannot confirm a license or audible playback.")
+        }
+    }
+
+    private lateinit var panelRoot: View
+    private lateinit var controls: Dialog
+    private val queue= arrayListOf<String>()
+    private var edited=false
+    private fun publishQueue() {
+        edited=true
+        setResult(RESULT_OK,Intent().putStringArrayListExtra("queue7",ArrayList(queue)))
+    }
+    private fun inPlayerLibrary(){
+        MoodLibrary(this){ entries ->
+            queue.clear()
+            queue.addAll(entries)
+            publishQueue()
+            Toast.makeText(this,"Loaded · "+queue.size+" in queue",Toast.LENGTH_SHORT).show()
+            editQueue()
+        }.browse {
+            val names=Aurora.prefs(this).getStringSet("library",emptySet<String>()).orEmpty().sorted()
+            if(names.isEmpty())Toast.makeText(this,"Use Track tools to save a search",Toast.LENGTH_SHORT).show()
+            else AlertDialog.Builder(this).setTitle("Saved searches")
+                .setItems(names.toTypedArray()){_,i->trackTools(names[i])}
+                .setNegativeButton("Close",null).show()
+        }
+    }
+    private fun trackTools(saved:String?=null){
+        TrackTools(this,web,service,queue,{publishQueue()},{editQueue()}){ name,query ->
+            if(Platforms.browserMode(this,name)){
+                if(Platforms.tab(this,name,query)) Platforms.remember(this,name)
+            }else navigate(name,query)
+        }.show(saved)
+    }
+    private fun editQueue(extra:List<String> = emptyList()) {
+        val moods=MoodLibrary(this) { entries ->
+            queue.clear()
+            queue.addAll(entries)
+            publishQueue()
+        }
+        QueueEditor(this,queue+extra,service,{ entries ->
+            queue.clear()
+            queue.addAll(entries)
+            publishQueue()
+        },{ term -> navigate(service,term) },moods).show()
+    }
+
+    private fun volume(up:Boolean) {
+        val a=getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+        try {
+            if(!a.isVolumeFixed){
+                val dir=if(up) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER
+                a.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,dir,android.media.AudioManager.FLAG_SHOW_UI)
+                return
+            }
+        }catch(_:SecurityException){}
+        Toast.makeText(this,"Use the device volume keys",Toast.LENGTH_SHORT).show()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun speak() {
+        val i=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT,"Search, volume up, timer 15, queue Alpha then Beta")
+        try { startActivityForResult(i,7008) } catch(_:Exception) { review("") }
+    }
+
+    private fun review(words:String) {
+        val box=android.widget.EditText(this).apply {
+            hint="Command or search"
+            setText(words)
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this).setTitle("Review voice command")
+            .setMessage("Try volume down, night mode, timer 15 or open queue. Search and platform changes can stop the current track.")
+            .setView(box).setNegativeButton("Cancel",null)
+            .setPositiveButton("Continue"){ _,_ ->
+                val raw=box.text.toString().trim().trimEnd('.','!','?')
+                if(raw.isBlank()) return@setPositiveButton
+                val cmd=raw.lowercase(java.util.Locale.ROOT)
+                val draft=PlaybackRules.draft(raw,queue.size)
+                val timer=Regex("""(?:sleep )?timer (\d{1,3})(?: minutes?| min)?""").matchEntire(cmd)
+                val platform=Platforms.command(this,cmd)
+                when {
+                    draft!=null && draft.isEmpty() -> Toast.makeText(this,"Check queue length and song names",Toast.LENGTH_SHORT).show()
+                    draft!=null -> { queue.addAll(draft);publishQueue();editQueue() }
+                    cmd in listOf("open queue","queue kholo","queue खोलो") -> editQueue()
+                    cmd in listOf("volume up","volume badhao","awaz badhao","आवाज बढ़ाओ") -> volume(true)
+                    cmd in listOf("volume down","volume kam karo","awaz kam karo","आवाज कम करो") -> volume(false)
+                    cmd in listOf("night mode","night mode kholo") -> night.menu()
+                    cmd in listOf("timer","sleep timer") -> SleepTimer.choose(this)
+                    cmd in listOf("cancel timer","timer band karo") -> SleepTimer.set(this,0)
+                    timer!=null -> SleepTimer.set(this,timer.groupValues[1].toInt())
+                    platform!=null -> pick(platform)
+                    cmd in listOf("play","pause","stop","skip","next","previous","next song","previous song","agla gana","pause karo") ->
+                        Toast.makeText(this,"Use the service's own playback controls",Toast.LENGTH_SHORT).show()
+                    else -> {
+                        val term=raw.replaceFirst(Regex("""(?i)^search\s+"""),"").take(120)
+                        AlertDialog.Builder(this).setTitle("Search $service?")
+                            .setMessage("Searching for $term replaces this page.")
+                            .setPositiveButton("Search"){ _,_ -> navigate(service,term) }
+                            .setNegativeButton("Stay here",null).show()
+                    }
+                }
+            }.show()
+    }
+
+    private fun setupPanel() {
+        val button=findViewById<View>(R.id.soundFloat7)
+        button.setOnClickListener { openPanel() }
+        button.setOnLongClickListener { hands.configure(); true }
+        val body=layoutInflater.inflate(R.layout.panel7,null)
+        panelRoot=body
+        controls=Dialog(this)
+        controls.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        controls.setContentView(body)
+        controls.setCanceledOnTouchOutside(true)
+        controls.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            setDimAmount(.34f)
+        }
+        dock=SoundDock(this,web,body)
+        controls.setOnDismissListener { dock.stop() }
+        fun bind(id:Int,action:()->Unit){
+            body.findViewById<View>(id).setOnClickListener { controls.dismiss();action() }
+        }
+        bind(R.id.wake8) { hands.configure() }
+        bind(R.id.close7) {}
+        bind(R.id.soundNight41) { night.menu() }
+        bind(R.id.soundTimer41) { SleepTimer.choose(this) }
+        bind(R.id.soundStatus41) { showPlaybackStatus() }
+        bind(R.id.trackTools12) { trackTools() }
+        bind(R.id.library12) { inPlayerLibrary() }
+        bind(R.id.queue7) { editQueue() }
+        bind(R.id.switch7) { switchService() }
+        bind(R.id.tv7) { ScreenLink.menu(this) }
+        bind(R.id.voice7) { speak() }
+        bind(R.id.more7) { menu() }
+        body.findViewById<View>(R.id.down7).setOnClickListener { volume(false) }
+        body.findViewById<View>(R.id.up7).setOnClickListener { volume(true) }
+    }
+
+    private fun openPanel(){
+        if(isFinishing || isDestroyed || controls.isShowing)return
+        val metrics=resources.displayMetrics
+        val width=minOf((480*metrics.density).toInt(),(metrics.widthPixels*.95f).toInt())
+        panelRoot.findViewById<TextView>(R.id.wake8).text=if(Aurora.prefs(this).getBoolean("wake8",false)) "Hey Sound · On" else "Hey Sound · Set up"
+        controls.show()
+        controls.window?.setLayout(width,ViewGroup.LayoutParams.WRAP_CONTENT)
+        panelRoot.findViewById<TextView>(R.id.detail7).text="$service  ·  Timer: "+SleepTimer.label()
+        panelRoot.findViewById<TextView>(R.id.queue7).text="Queue  ·  "+queue.size
+        panelRoot.findViewById<TextView>(R.id.tv7).text=ScreenLink.label()
+        panelRoot.findViewById<View>(R.id.trackTools12).requestFocus()
+        dock.start()
+    }
 
     private fun menu() {
         val previous = Platforms.previous(this)
-        val actions = mutableListOf("Forward", "Switch platform", "Website address", "Sleep timer · " + SleepTimer.label(), ScreenLink.label(), "Login mode", "Night mode")
+        val actions = mutableListOf("Forward", "Switch platform", "Website address", "Sleep timer · " + SleepTimer.label(), ScreenLink.label(), "Login mode", "Night mode", "Playback status", "Storage & sign-in")
         if(previous!=null) actions.add("Return to $previous")
         AlertDialog.Builder(this).setTitle(R.string.au_settings)
             .setItems(actions.toTypedArray()) { _, i ->
@@ -178,7 +617,9 @@ class BrowserActivity : Activity(), LinkSession.Target {
                     3 -> SleepTimer.choose(this)
                     4 -> ScreenLink.menu(this)
                     6 -> night.menu()
-                    7 -> previous?.let { pick(it) }
+                    7 -> showPlaybackStatus()
+                    8 -> com.multimediabrowser.StoragePanel.show(this,web)
+                    9 -> previous?.let { pick(it) }
                     5 -> Platforms.mode(this,service,{ finish() },::pick)
                     2 -> {
                         val uri = Uri.parse(web.url.orEmpty())
@@ -199,16 +640,22 @@ class BrowserActivity : Activity(), LinkSession.Target {
     override fun onBackPressed() = back()
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putStringArrayList("queue7",ArrayList(queue))
+        outState.putBoolean("queueEdited7",edited)
         outState.putString("platform",service)
         web.saveState(outState)
         super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {
+        closePrompt()
+        dock.stop()
+        controls.dismiss()
         night.destroy()
         SleepTimer.detach(this)
         web.stopLoading()
         (web.parent as? ViewGroup)?.removeView(web)
+        BrowserPreferences.cleanup(this,web)
         web.destroy()
         super.onDestroy()
     }

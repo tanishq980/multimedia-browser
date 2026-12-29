@@ -9,6 +9,8 @@ internal class ListeningRoom(private val host: LocalMusicActivity) {
         fun wire() = "$track,$duration,$position," + if (playing) "1" else "0"
     }
     private val guests = mutableSetOf<LinkSession>()
+    private val labels=mutableMapOf<LinkSession,String>()
+    private var guestNumber=0
     private var upstream: LinkSession? = null
     private var pending: LinkSession? = null
     private var lastSent = 0L
@@ -25,7 +27,11 @@ internal class ListeningRoom(private val host: LocalMusicActivity) {
         val options = linkedMapOf<String, () -> Unit>()
         if (!following && guests.size < 4) options["Invite one friend by QR"] = { connect(true) }
         if (!following && guests.isEmpty()) options["Join as guest"] = { connect(false) }
-        if (guests.isNotEmpty()) options["End room"] = { close() }
+        if(guests.isNotEmpty()){
+            options["Guests · "+guests.size+" of 4"]={members()}
+            options["Sync everyone now"]={publish(true)}
+            options["End room"]={close()}
+        }
         if (following) options["Leave room"] = { close() }
         options["Sleep timer · " + SleepTimer.label()] = { SleepTimer.choose(host) }
         val density=host.resources.displayMetrics.density
@@ -56,6 +62,32 @@ internal class ListeningRoom(private val host: LocalMusicActivity) {
         dialog.show()
     }
 
+    private fun members(){
+        val people=guests.toList()
+        if(people.isEmpty())return
+        AlertDialog.Builder(host).setTitle("Connected guests")
+            .setItems(people.map{labels[it]?:"Guest"}.toTypedArray()){_,i->
+                val person=people[i]
+                if(person in guests){
+                    val edit=android.widget.EditText(host).apply{
+                        setSingleLine(true)
+                        filters=arrayOf(android.text.InputFilter.LengthFilter(24))
+                        setText(labels[person].orEmpty())
+                        selectAll()
+                    }
+                    AlertDialog.Builder(host).setTitle("Nickname · this room only").setView(edit)
+                        .setPositiveButton("Rename"){_,_->
+                            val name=edit.text.toString().trim()
+                            if(person in guests && name.isNotBlank())labels[person]=name
+                        }
+                        .setNeutralButton("Remove"){_,_->
+                            if(person in guests)AlertDialog.Builder(host).setTitle("Disconnect this guest?")
+                                .setPositiveButton("Disconnect"){_,_->if(person in guests)person.disconnect()}
+                                .setNegativeButton("Cancel",null).show()
+                        }.setNegativeButton("Back",null).show()
+                }
+            }.setNegativeButton("Close",null).show()
+    }
     private fun connect(inviting: Boolean) {
         if (host.snapshot() == null) { note("Open the same local tracks in the same order first"); return }
         if (pending != null) return
@@ -65,10 +97,13 @@ internal class ListeningRoom(private val host: LocalMusicActivity) {
                 if (online) {
                     if (host.isDestroyed || host.isFinishing) { link.disconnect(); return }
                     if (inviting) {
+                        if(guests.size>=4 || following){link.disconnect();return}
                         guests.add(link)
+                        labels[link]="Guest "+(++guestNumber)
                         publish(true)
                     } else upstream = link
                 } else {
+                    labels.remove(link)
                     guests.remove(link)
                     if (upstream === link) { upstream = null; host.stopFollowing() }
                 }
@@ -103,6 +138,8 @@ internal class ListeningRoom(private val host: LocalMusicActivity) {
         val list = guests.toList() + listOfNotNull(upstream,pending)
         pending = null
         list.forEach { it.disconnect() }
+        labels.clear()
+        guestNumber=0
         guests.clear()
         upstream = null
         if (!host.isDestroyed) update()

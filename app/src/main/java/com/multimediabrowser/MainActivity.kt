@@ -76,6 +76,7 @@ class MainActivity : Activity(), LinkSession.Target {
             findViewById<View>(R.id.provider).requestFocus()
         }
         tap(R.id.nav_voice) { speak() }
+        findViewById<View>(R.id.nav_voice).setOnLongClickListener { hands.configure(); true }
         tap(R.id.nav_library) { moods.browse { library() } }
         tap(R.id.nav_more) { more() }
         tap(R.id.m_chill) { search("Late night chill") }
@@ -94,13 +95,65 @@ class MainActivity : Activity(), LinkSession.Target {
         super.onDestroy()
     }
 
+    private val hands by lazy {
+        HeySound(this,{ !profile.blocked },{ on ->
+            findViewById<View>(R.id.nav_voice)?.apply {
+                contentDescription=if(on) "Hey Sound active. Hold for settings" else "Voice. Hold for Hey Sound"
+                isActivated=on
+                alpha=if(on) .82f else 1f
+            }
+        },::runVoice)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onRequestPermissionsResult(requestCode:Int, permissions:Array<out String>, grantResults:IntArray) {
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        if(requestCode==HeySound.REQUEST) hands.permissionResult()
+    }
+
+    private fun runVoice(words:String) {
+        val text=VoiceRules.clean(words)
+        val cmd=text.lowercase(java.util.Locale.ROOT)
+        val entries=VoiceRules.entries(text,queue.size)
+        val minutes=VoiceRules.minutes(cmd)
+        fun notifyVoice(t:String) { Toast.makeText(this,t,Toast.LENGTH_SHORT).show() }
+        val name=Platforms.command(this,cmd)
+        when {
+            cmd in listOf("stop listening","hands free off","hey sound off","mic band karo") -> { hands.disable();notifyVoice("Hey Sound off") }
+            cmd in listOf("open queue","queue kholo","queue खोलो","क्यू खोलो") -> showQueue()
+            cmd in listOf("undo last song","last song hatao") -> if(queue.isNotEmpty()) {
+                queue.removeAt(queue.lastIndex)
+                updateQueue()
+                notifyVoice("Removed last queue entry")
+            } else notifyVoice("Queue empty")
+            entries!=null && entries.isEmpty() -> notifyVoice("Queue limit: 30 entries, 120 characters each")
+            entries!=null -> {
+                queue.addAll(entries)
+                updateQueue()
+                notifyVoice("Added ${entries.size} · Temporary queue ${queue.size}")
+            }
+            cmd in listOf("volume up","volume badhao","awaz badhao","आवाज बढ़ाओ","वॉल्यूम बढ़ाओ") -> changeVolume(true)
+            cmd in listOf("volume down","volume kam karo","awaz kam karo","आवाज कम करो","वॉल्यूम कम करो") -> changeVolume(false)
+            cmd in listOf("cancel timer","timer band karo") -> SleepTimer.set(this,0)
+            PhraseGate.transport(cmd).isNotEmpty() -> notifyVoice("Open a song in Sound’s local or built-in player first")
+            minutes>=0 -> SleepTimer.set(this,minutes)
+            cmd in listOf("timer","sleep timer") -> SleepTimer.choose(this)
+            cmd=="night mode" -> openNight()
+            name!=null -> selectService(name)
+            cmd.startsWith("search ") && text.length>7 -> open(text.drop(7).take(120))
+            else -> notifyVoice("Try volume down, timer 15, search, or queue Alpha then Beta")
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        hands.resume()
         ScreenLink.resume(this)
         refresh()
     }
 
     override fun onPause() {
+        hands.pause()
         ScreenLink.pause(this)
         super.onPause()
     }
@@ -113,6 +166,10 @@ class MainActivity : Activity(), LinkSession.Target {
 
     override fun receive(action: String, query: String) {
         if (profile.blocked || action == "HOME") return
+        if(action!="APPLE" && action!="SPOTIFY"){
+            Platforms.note(this,"Open a built-in music player on this screen first")
+            return
+        }
         Platforms.remember(this, Aurora.name(action == "APPLE"))
         open(query, true)
     }
@@ -148,11 +205,12 @@ class MainActivity : Activity(), LinkSession.Target {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if(hasFocus) hands.refresh() else hands.pauseFocus()
         val mic = findViewById<View>(R.id.nav_voice) ?: return
         mic.animate().cancel()
         mic.scaleX = 1f
         mic.scaleY = 1f
-        if (hasFocus && !mic.isFocused && prefs.getBoolean("micMotion", true)) {
+        if (hasFocus && !mic.isFocused && !BrowserPreferences.lite(this) && prefs.getBoolean("micMotion", true)) {
             mic.animate().scaleX(1.07f).scaleY(1.07f).setDuration(380L)
                 .withEndAction {
                     mic.animate().scaleX(1f).scaleY(1f).setDuration(440L).start()
@@ -190,8 +248,15 @@ class MainActivity : Activity(), LinkSession.Target {
             return
         }
         if (!remote && Platforms.launchTabIfNeeded(this,name,query)) return
-        startActivity(Intent(this, BrowserActivity::class.java)
-            .putExtra("platform", name).putExtra("query",query))
+        launchPlayer(name,query)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun launchPlayer(name:String,query:String="") {
+        val player=Intent(this,BrowserActivity::class.java)
+            .putExtra("platform",name).putExtra("query",query)
+            .putStringArrayListExtra("queue7",ArrayList(queue))
+        startActivityForResult(player,7007)
     }
 
     private fun message(id: Int) = Toast.makeText(this, id, Toast.LENGTH_SHORT).show()
@@ -313,28 +378,7 @@ class MainActivity : Activity(), LinkSession.Target {
         }
     }
 
-    private fun storage() {
-        val base = java.io.File(applicationInfo.sourceDir)
-        val folder = cacheDir
-        val space = filesDir.usableSpace
-        kotlin.concurrent.thread {
-            val size=runCatching { folder.walkTopDown().filter { it.isFile }.sumOf { it.length() } }.getOrNull()
-            fun mb(bytes: Long)=android.text.format.Formatter.formatFileSize(this,bytes)
-            runOnUiThread {
-                if (isDestroyed || isFinishing) return@runOnUiThread
-                AlertDialog.Builder(this).setTitle("Storage")
-                    .setMessage("Base APK   ${mb(base.length())}\nFree device space   ${mb(space)}\nApp cache folder   ${size?.let { mb(it) } ?: "Unknown"}\n\nClears built-in web resources only. Cookies, playlists and external browser data are left alone. Sites may download content again.")
-                    .setNegativeButton("Close",null)
-                    .setPositiveButton("Clear web cache") { _,_ ->
-                        runCatching {
-                            val view = android.webkit.WebView(this)
-                            try { view.clearCache(true) } finally { view.destroy() }
-                        }.onSuccess { Platforms.note(this,"Web cache cleared") }
-                         .onFailure { Platforms.note(this,"WebView unavailable") }
-                    }.show()
-            }
-        }
-    }
+    private fun storage() = StoragePanel.show(this)
 
     private fun more() {
         val sheet = android.app.Dialog(this)
@@ -352,9 +396,13 @@ class MainActivity : Activity(), LinkSession.Target {
         }
         row(R.id.sgAccount) { profile.account() }
         row(R.id.sgStorage) { storage() }
+        row(R.id.browserPrefs3, if (BrowserPreferences.lite(this)) "Lite" else "Standard") { BrowserPreferences.options(this) }
         row(R.id.sgNight) { openNight() }
         row(R.id.am_close) { }
         row(R.id.am_switch, service) { choose() }
+        row(R.id.soundSpotify41) {
+            launchPlayer("Spotify")
+        }
         row(R.id.am_link, ScreenLink.label()) { ScreenLink.menu(this) }
         row(R.id.am_queue, queue.size.toString()) { showQueue() }
         row(R.id.am_music) { startActivity(Intent(this, LocalMusicActivity::class.java)) }
@@ -389,7 +437,7 @@ class MainActivity : Activity(), LinkSession.Target {
                 }.show()
         }
         row(R.id.am_about) {
-            AlertDialog.Builder(this).setTitle("sound.  ·  1.0.0-rc1").setMessage("Music browser for Android phone and TV. Local profile and library on this device. Each music service manages its own sign-in and playback.")
+            AlertDialog.Builder(this).setTitle("sound.  ·  1.0.0-rc14").setMessage("Music browser for Android phone and TV. Local profile and library on this device. Each music service manages its own sign-in and playback.")
                 .setPositiveButton(R.string.au_close, null).show()
         }
         val density = resources.displayMetrics.density
@@ -425,13 +473,21 @@ class MainActivity : Activity(), LinkSession.Target {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 7007 && resultCode == RESULT_OK) {
+            data?.getStringArrayListExtra("queue7")?.let { rows ->
+                queue.clear()
+                queue.addAll(rows)
+                updateQueue()
+            }
+            return
+        }
         if (requestCode == 5505) {
             if (resultCode == RESULT_OK) profile.recovered()
             return
         }
         if (requestCode == 39 && resultCode == RESULT_OK) {
             val q = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            commandBox(q.orEmpty())
+            if(!q.isNullOrBlank()) runVoice(q)
         }
     }
 
@@ -455,20 +511,17 @@ class MainActivity : Activity(), LinkSession.Target {
                 input.error = "Enter a song or command"
                 return@setOnClickListener
             }
-            val first = Regex("""(?i)^(?:.*?\s+)?(?:pehle|pehle toh|pahle|पहले|first)\s+(.+)$""").matchEntire(raw)
-            val normalized = if (first != null && Regex("""(?i)\s+(then|phir|fir|फिर|uske baad|उसके बाद)\s+""").containsMatchIn(raw))
-                "queue " + first.groupValues[1] else raw
-            val command = normalized.lowercase(java.util.Locale.ROOT).trimEnd('.', '?', '!')
-            if ((command.startsWith("queue ") || command.startsWith("add to queue ")) && command !in listOf("queue kholo", "queue खोलो")) {
-                val start = if (command.startsWith("queue ")) 6 else 13
-                val entries = normalized.drop(start).split(Regex("""(?i)\s+(?:then|phir|fir|फिर|uske baad|उसके बाद)\s+|\|"""))
-                    .map { it.trim() }.filter { it.isNotEmpty() }
-                if (entries.isEmpty() || entries.any { it.length > 120 } || queue.size + entries.size > 30) {
+            val command = raw.lowercase(java.util.Locale.ROOT).trimEnd('.', '?', '!')
+            val entries = PlaybackRules.draft(raw, queue.size)
+            if (entries != null) {
+                if (entries.isEmpty()) {
                     input.error = "Up to 30 searches in total, 120 characters each"
                     return@setOnClickListener
                 }
                 review.dismiss()
-                showQueue(entries)
+                queue.addAll(entries)
+                updateQueue()
+                showQueue()
                 return@setOnClickListener
             }
             review.dismiss()

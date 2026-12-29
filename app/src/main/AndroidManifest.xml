@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -9,7 +9,9 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <queries><intent><action android:name="android.support.customtabs.action.CustomTabsService" /></intent></queries>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <queries><intent><action android:name="android.speech.RecognitionService" /></intent><intent><action android:name="android.support.customtabs.action.CustomTabsService" /></intent></queries>
     <application android:allowBackup="false" android:label="@string/sound_brand" android:supportsRtl="true" android:usesCleartextTraffic="false" android:theme="@style/AppTheme" android:banner="@drawable/sound_tv" android:icon="@mipmap/sound_launcher" android:roundIcon="@mipmap/sound_launcher">
 
         <activity android:name=".MainActivity" android:exported="true">

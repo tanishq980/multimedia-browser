@@ -1,0 +1,8 @@
+<resources>
+    <item type="id" name="term12"/>
+    <item type="id" name="closeTrack12"/>
+    <item type="id" name="addTrack12"/>
+    <item type="id" name="saveTrack12"/>
+    <item type="id" name="viewQueue12"/>
+    <item type="id" name="findTrack12"/>
+</resources>

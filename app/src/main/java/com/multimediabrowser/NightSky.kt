@@ -14,6 +14,7 @@ class NightSky(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     var time = 0f
     var lite = false
     var night = false
+    var scene = 0
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
@@ -34,6 +35,42 @@ class NightSky(context: Context, attrs: AttributeSet?) : View(context, attrs) {
             return
         }
         val phase = time * .71f
+        if(scene!=0){
+            canvas.save()
+            canvas.translate(w/2,h/2)
+            pen.style=Paint.Style.STROKE
+            val rings=if(lite)7 else 18
+            if(scene==1){
+                canvas.rotate(time*32f)
+                pen.color=Color.rgb(243,192,111)
+                for(i in 0 until rings){
+                    pen.alpha=75+90*i/rings
+                    pen.strokeWidth=max(1f,r*.009f)
+                    canvas.drawCircle(0f,0f,r*(.45f+i*.76f/rings),pen)
+                }
+                pen.alpha=225
+                pen.strokeWidth=r*.035f
+                canvas.drawLine(0f,-r*.54f,0f,-r*1.10f,pen)
+                pen.style=Paint.Style.FILL
+                canvas.drawCircle(0f,0f,r*.37f,pen)
+                pen.color=Color.rgb(31,23,25)
+                canvas.drawCircle(0f,0f,r*.07f,pen)
+            }else{
+                for(i in 0 until rings){
+                    val z=i.toFloat()/rings
+                    canvas.rotate(180f/rings)
+                    pen.color=Color.argb(155,100+(130*z).toInt(),220-(90*z).toInt(),255)
+                    pen.strokeWidth=max(1f,r*.014f)
+                    val y=r*(.55f+.22f*sin(phase+z*6.28f))
+                    canvas.drawOval(-r*1.17f,-y,r*1.17f,y,pen)
+                }
+                pen.style=Paint.Style.FILL
+                pen.color=Color.rgb(179,246,240)
+                canvas.drawCircle(r*cos(phase),r*sin(phase),r*.07f,pen)
+            }
+            canvas.restore()
+            return
+        }
         val count = if (lite) 5 else if (night) 36 else 12
         val steps = if (lite) 60 else 144
         canvas.save()
