@@ -56,6 +56,7 @@ class BrowserActivity : Activity(), LinkSession.Target {
     private fun rendererExited(dead:WebView) {
         if(rendererLost)return
         rendererLost=true
+        cancelRetry()
         dock.stop()
         closePrompt(true)
         controls.dismiss()
@@ -64,6 +65,29 @@ class BrowserActivity : Activity(), LinkSession.Target {
         dead.destroy()
         finish()
         Toast.makeText(applicationContext,"Player closed. Reopen the service from Home.",Toast.LENGTH_LONG).show()
+    }
+    private var attempts23=0
+    private var delay23=0L
+    private val retry23=Runnable {
+        if(foreground19 && !rendererLost && !isFinishing && !isDestroyed &&
+            recovery.visibility==View.VISIBLE && delay23>0L) {
+            attempts23++
+            navigate(service,lastSearch,true)
+        }
+    }
+    private fun cancelRetry() {
+        recovery.removeCallbacks(retry23)
+        delay23=0L
+    }
+    private fun pageFailed23(url:String,method:String) {
+        if(rendererLost || isFinishing || isDestroyed || recovery.visibility==View.VISIBLE)return
+        if(pendingPlatform!=null && url!=Platforms.url(service,lastSearch) && url!=web.url)return
+        showRecovery(true)
+        delay23=BrowserRules.retryDelay(Platforms.url(service,lastSearch),url,method,attempts23)
+        if(delay23>0L) {
+            findViewById<TextView>(R.id.recoveryText3).text="Connection interrupted. Retrying $service shortly."
+            if(foreground19) recovery.postDelayed(retry23,delay23)
+        }
     }
     private var lastSearch = ""
     private var service = "Spotify"
@@ -91,7 +115,7 @@ class BrowserActivity : Activity(), LinkSession.Target {
         findViewById<View>(R.id.tab3).setOnClickListener {
             if (Platforms.tab(this,service)) finish()
         }
-        web.webViewClient = BrowserClient({ dock.pageChanged(); closePrompt(); showRecovery(false) },{ showRecovery(true) },::rendererExited)
+        web.webViewClient = BrowserClient({ cancelRetry(); dock.pageChanged(); closePrompt(); showRecovery(false) },::pageFailed23,::rendererExited)
         web.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) {
                 askMedia(request)
@@ -188,7 +212,9 @@ class BrowserActivity : Activity(), LinkSession.Target {
         super.onResume()
         foreground19=true
         hands.resume()
-        if(controls.isShowing || !miniHidden19) dock.start()
+        if(rendererLost)return
+        if(delay23>0L) recovery.postDelayed(retry23,delay23)
+        if(controls.isShowing || !miniHidden19) dock.start(220L)
         night.resume()
         ScreenLink.resume(this)
     }
@@ -200,6 +226,7 @@ class BrowserActivity : Activity(), LinkSession.Target {
 
     override fun onPause() {
         foreground19=false
+        recovery.removeCallbacks(retry23)
         hands.pause()
         closePrompt()
         if(!rendererLost)dock.stop()
@@ -285,7 +312,11 @@ class BrowserActivity : Activity(), LinkSession.Target {
         } else if (!web.isInTouchMode) web.requestFocus()
     }
 
-    private fun navigate(name: String, query: String) {
+    private fun navigate(name: String, query: String, automatic:Boolean=false) {
+        cancelRetry()
+        if(!automatic) attempts23=0
+        if(rendererLost || isFinishing || isDestroyed)return
+        if(!automatic && pendingPlatform==name && lastSearch==query && recovery.visibility!=View.VISIBLE)return
         val active=Platforms.detect(Uri.parse(web.url.orEmpty()).host.orEmpty())
         if (BrowserRules.keepPage(active,name,query,recovery.visibility==View.VISIBLE,pendingPlatform!=null)) {
             Platforms.remember(this,name)
@@ -296,6 +327,7 @@ class BrowserActivity : Activity(), LinkSession.Target {
         showRecovery(false)
         lastSearch=query
         Platforms.record(this,name)
+        dock.pageChanged()
         web.stopLoading()
         BrowserPreferences.flushCookies()
         pendingPlatform = name
@@ -693,7 +725,8 @@ class BrowserActivity : Activity(), LinkSession.Target {
     }
 
     private fun back() {
-        if (web.canGoBack()) web.goBack() else finish()
+        cancelRetry()
+        if (!rendererLost && web.canGoBack()) web.goBack() else finish()
     }
 
     @Deprecated("Legacy Android back dispatch. API 33+ uses OnBackInvokedCallback.")
@@ -718,6 +751,7 @@ class BrowserActivity : Activity(), LinkSession.Target {
     }
 
     override fun onDestroy() {
+        cancelRetry()
         closePrompt()
         if(!rendererLost)dock.stop()
         controls.dismiss()

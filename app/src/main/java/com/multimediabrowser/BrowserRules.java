@@ -6,6 +6,15 @@ import java.util.List;
 /** No Android dependency. History stores provider names only, never request URLs. */
 public final class BrowserRules {
     private BrowserRules() {}
+    // Only repeat a provider GET that Sound itself generated. Never replay a sign-in form.
+    public static long retryDelay(String target, String failed, String method, int attempts) {
+        if (target == null || !target.startsWith("https://") || !target.equals(failed)
+                || !"GET".equals(method) || attempts < 0 || attempts >= 2) return 0L;
+        return attempts == 0 ? 2500L : 7500L;
+    }
+    public static boolean cacheDue(int mode, boolean closing, boolean rotating, long now, long last) {
+        return mode >= 1 && mode <= 4 && clearOnExit(true,closing,rotating,now,last);
+    }
     public static long nextProbe(boolean command, boolean checking, boolean expanded,
                                  boolean mini, boolean lite) {
         if (command) return 400L;
