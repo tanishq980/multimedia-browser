@@ -21,7 +21,16 @@ public final class StudioRules {
             default:return 0;
         }
     }
+    public static boolean canInvite(int guests, boolean guest, boolean pending){
+        return guests>=0 && guests<4 && !guest && !pending;
+    }
+    public static boolean frameValid(int track,int duration,int position,int playing){
+        return track>=0 && track<30 && duration>0 && position>=0 && position<=duration &&
+            (playing==0 || playing==1);
+    }
     public static boolean remote(String cmd){
+        if("NEXT".equals(cmd)||"PREV".equals(cmd)||"AHEAD".equals(cmd)||"BACK10".equals(cmd)||
+           "VOLUP".equals(cmd)||"VOLDOWN".equals(cmd))return true;
         return "HOME".equals(cmd)||"PLAY".equals(cmd)||"PAUSE".equals(cmd)||
            "DIM".equals(cmd)||"LIGHT".equals(cmd)||"APPLE".equals(cmd)||"SPOTIFY".equals(cmd);
     }

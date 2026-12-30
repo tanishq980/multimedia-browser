@@ -13,7 +13,7 @@ import java.security.MessageDigest
 import kotlin.concurrent.thread
 
 @Suppress("DEPRECATION")
-class LocalMusicActivity : Activity() {
+class LocalMusicActivity : Activity(), LinkSession.Target {
     private lateinit var night: NightMode
     private fun nightTransport(action: String) {
         if (action == "remember") { night.remember(ready && player?.isPlaying == true); return }
@@ -36,6 +36,16 @@ class LocalMusicActivity : Activity() {
     private val lyrics = mutableMapOf<Uri,List<PlaybackRules.Cue>>()
     private val room by lazy { ListeningRoom(this) }
     private var awaiting: ListeningRoom.Frame? = null
+    private val localSets by lazy { MoodLibrary(this) { _ -> } }
+    private val completed26=mutableSetOf<Int>()
+    private var asked26=false
+    private var pendingSave26=false
+    private var autoOpen26=false
+    private fun offerSave26(){
+        if(!pendingSave26 || !visible || isFinishing || isDestroyed || room.following)return
+        pendingSave26=false
+        localSets.saveAudio(tracks.toList()) { asked26=true }
+    }
     private var index = 0
     private var player: MediaPlayer? = null
     private var eq: Equalizer? = null
@@ -63,6 +73,10 @@ class LocalMusicActivity : Activity() {
                 override fun onPause(){ if(pauseSession===session) pauseTrack() }
                 override fun onStop(){ onPause() }
             },clock)
+            session.setMetadata(android.media.MediaMetadata.Builder()
+                .putString(android.media.MediaMetadata.METADATA_KEY_TITLE,"Sound · Local music")
+                .putLong(android.media.MediaMetadata.METADATA_KEY_DURATION,seek.max.toLong())
+                .build())
             session.setPlaybackState(android.media.session.PlaybackState.Builder()
                 .setActions(android.media.session.PlaybackState.ACTION_PAUSE or android.media.session.PlaybackState.ACTION_STOP)
                 .setState(android.media.session.PlaybackState.STATE_PLAYING,player!!.currentPosition.toLong(),1f)
@@ -122,18 +136,33 @@ class LocalMusicActivity : Activity() {
         action(R.id.localFull) { expand(!expanded) }
         seek.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar, value: Int, user: Boolean) {
-                if (user) sky.apply { time = value/1000f; invalidate() }
+                if (user && ready && !room.following) {
+                    sky.apply { time = value/1000f; invalidate() }
+                    label(R.id.localLine).text=stamp(value)+"  /  "+stamp(bar.max)
+                    lastSecond=-1
+                }
+                if(BrowserRules.keySeek(user,dragging,ready,room.following)) player?.seekTo(value)
             }
             override fun onStartTrackingTouch(bar: SeekBar) { dragging = true }
             override fun onStopTrackingTouch(bar: SeekBar) {
                 dragging = false
-                if (ready) player?.seekTo(bar.progress)
+                if (ready && !room.following) player?.seekTo(bar.progress)
             }
         })
         night = NightMode(this,true,{ gain ->
             if (ready) player?.setVolume(gain,gain)
         },::nightTransport)
         label(R.id.localOpen).requestFocus()
+        intent.getStringExtra("localSet26")?.let { saved ->
+            val items=localSets.localTracks(saved)
+            if(items.isNullOrEmpty()) note("Local playlist unavailable")
+            else {
+                asked26=true
+                tracks.addAll(items)
+                autoOpen26=state==null
+                load(0,false)
+            }
+        }
         if (state == null && intent.getBooleanExtra("nightMenu",false)) night.menu()
     }
 
@@ -145,7 +174,8 @@ class LocalMusicActivity : Activity() {
         val choices=listOf("Repeat · "+repeats[repeatMode],"DJ scene · "+scenes[sky.scene],
             "Lyrics timing · "+lyricDelay+" ms","Back 10 seconds","Forward 10 seconds",
             "Track EQ & presets","Night timer","Sync Room",
-            "Background track · "+if(prefs.getBoolean("background24",false)) "On" else "Off")
+            "Background track · "+(if(prefs.getBoolean("background24",false)) "On" else "Off"),
+            "Save local playlist","Hey Sound settings",ScreenLink.label())
         AlertDialog.Builder(this).setTitle("Studio").setAdapter(SoundRows(this,choices)){_,which->
             when(which){
                 0 -> if(room.following)note("Host controls repeat") else
@@ -170,6 +200,17 @@ class LocalMusicActivity : Activity() {
                 5 -> equalizer()
                 6 -> night.menu()
                 7 -> room.menu()
+                10 -> quickVoice.configure()
+                11 -> ScreenLink.menu(this)
+                9 -> when {
+                    tracks.isEmpty() -> note("Open local songs first")
+                    room.following -> note("Leave the room before saving")
+                    else -> {
+                        asked26=true
+                        pendingSave26=true
+                        offerSave26()
+                    }
+                }
                 8 -> AlertDialog.Builder(this).setTitle("Background track")
                     .setMessage("Keep this local track playing when you lock the screen or switch apps. Stops at track end or when Sound closes. Android may stop playback. Room guests pause.")
                     .setPositiveButton("On"){_,_->prefs.edit().putBoolean("background24",true).apply()}
@@ -252,6 +293,10 @@ class LocalMusicActivity : Activity() {
             if (allowed.isEmpty()) return
             if ((clip?.itemCount ?: 0)>30) note("Using the first 30 items")
             room.close()
+            completed26.clear()
+            pendingSave26=false
+            autoOpen26=false
+            asked26=false
             tracks.clear(); tracks.addAll(allowed); lyrics.clear()
             load(0,false)
         } else if (requestCode == 62) {
@@ -303,17 +348,27 @@ class LocalMusicActivity : Activity() {
             if (player !== p) return@setOnPreparedListener
             ready = true
             seek.max = p.duration.coerceAtLeast(1)
+            seek.keyProgressIncrement=minOf(10000,seek.max).coerceAtLeast(1)
             seek.isEnabled = !room.following && p.duration > 0
             label(R.id.localPlay).text = "Play"
             restoreEq()
             if (room.following) awaiting?.let { follow(it) }
-            else if (auto && visible) toggle()
+            else if ((auto || autoOpen26) && visible) {
+                autoOpen26=false
+                toggle()
+            }
             room.publish(true)
         }
         p.setOnCompletionListener {
             if (p === player && ready) {
                 endBackground()
                 if (room.following) return@setOnCompletionListener
+                completed26.add(index)
+                if(BrowserRules.promptSession(tracks.size,completed26.size,index,repeatMode,asked26,room.following)){
+                    asked26=true
+                    pendingSave26=true
+                    offerSave26()
+                }
                 val nextIndex=StudioRules.advance(index,tracks.size,repeatMode)
                 if (nextIndex>=0 && visible) load(nextIndex,true)
                 else {
@@ -346,7 +401,8 @@ class LocalMusicActivity : Activity() {
         releaseTrack()
         room.close()
         label(R.id.localLine).text = ""
-        label(R.id.localTitle).text = "Cannot open track. Try another file."
+        autoOpen26=false
+        label(R.id.localTitle).text = "Cannot open track. Re-select the file or use Next."
     }
     private fun releaseTrack() {
         endBackground()
@@ -414,7 +470,9 @@ class LocalMusicActivity : Activity() {
         }
     }
     private val quickVoice:HeySound by lazy {
-        HeySound(this,{visible && Aurora.prefs(this).getBoolean("quick9",false)},{ _ -> }){ words ->
+        HeySound(this,{visible},{ on ->
+            label(R.id.studio14).text=if(on) "Studio · Mic" else "Studio"
+        }){ words ->
             val op=PhraseGate.transport(words)
             when {
                 words.trim().equals("stop listening",true) -> stopVoice()
@@ -423,33 +481,73 @@ class LocalMusicActivity : Activity() {
                     try { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC,direction,AudioManager.FLAG_SHOW_UI) }
                     catch(_:SecurityException){note("Use the device volume keys")}
                 }
-                op.isEmpty() -> note("Try play the song or stop the song")
+                VoiceRules.minutes(VoiceRules.clean(words).lowercase(java.util.Locale.ROOT)) in 1..180 ->
+                    SleepTimer.set(this,VoiceRules.minutes(VoiceRules.clean(words).lowercase(java.util.Locale.ROOT)))
+                op.isEmpty() -> note("Try play, pause, next song or previous song")
                 room.following -> note("The room host controls playback")
                 !ready || player==null -> note("Choose a local track first")
+                op=="next" || op=="prev" -> step(if(op=="next")1 else -1)
+                op=="back" || op=="ahead" -> player?.seekTo(StudioRules.jump(seek.progress,seek.max,op=="ahead"))
                 op=="play" && player?.isPlaying!=true -> toggle()
                 op=="pause" && player?.isPlaying==true -> pauseTrack()
                 else -> note(if(op=="play") "Already playing" else "Already paused")
             }
         }
     }
+    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        if(requestCode==HeySound.REQUEST)quickVoice.permissionResult()
+    }
     private fun stopVoice(){quickVoice.disable();note("Hey Sound off")}
     override fun onWindowFocusChanged(hasFocus:Boolean){
         super.onWindowFocusChanged(hasFocus)
         if(hasFocus)quickVoice.refresh() else quickVoice.pauseFocus()
     }
+    override fun linkChanged() {}
+    override fun receive(action:String,query:String) {
+        if(!visible || isFinishing || isDestroyed)return
+        when(action){
+            "HOME" -> { finish();return }
+            "DIM","LIGHT" -> { night.handle(if(action=="DIM")"dim screen" else "lights on");return }
+            "VOLUP","VOLDOWN" -> {
+                val direction=if(action=="VOLUP")AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+                try {
+                    if(!audio.isVolumeFixed) audio.adjustStreamVolume(AudioManager.STREAM_MUSIC,direction,AudioManager.FLAG_SHOW_UI)
+                    else note("Use the TV volume keys")
+                }catch(_:SecurityException){note("Use the TV volume keys")}
+                return
+            }
+            "APPLE","SPOTIFY" -> { note("Return to Home before opening a website");return }
+        }
+        if(room.following){note("Room host controls playback");return}
+        if(!ready){note("Choose a local track first");return}
+        when(action){
+            "PLAY" -> if(player?.isPlaying==false)toggle()
+            "PAUSE" -> pauseTrack()
+            "NEXT","PREV" -> step(if(action=="NEXT")1 else -1)
+            "BACK10","AHEAD" -> player?.seekTo(StudioRules.jump(seek.progress,seek.max,action=="AHEAD"))
+        }
+    }
     override fun onResume() {
         super.onResume()
         visible=true
+        ScreenLink.resume(this)
         endBackground()
         quickVoice.resume()
         night.resume()
+        offerSave26()
+        if(autoOpen26 && ready && !room.following){
+            autoOpen26=false
+            if(player?.isPlaying==false) toggle()
+        }
         clock.post(tick)
     }
     override fun onPause() {
         visible=false
+        ScreenLink.pause(this)
         quickVoice.pause()
         clock.removeCallbacks(tick)
-        if(!backgroundCurrent()) pauseTrack()
+        if(room.hosting || !backgroundCurrent()) pauseTrack()
         super.onPause()
     }
     override fun onDestroy() {
@@ -517,7 +615,7 @@ class LocalMusicActivity : Activity() {
             note("Track duration mismatch. Check the file and order.")
             return
         }
-        val threshold = if (frame.playing && p.isPlaying) 650 else 120
+        val threshold = if (frame.playing && p.isPlaying) 400 else 120
         if (kotlin.math.abs(p.currentPosition - frame.position) > threshold)
             p.seekTo(frame.position.coerceIn(0,p.duration))
         if (frame.playing && !p.isPlaying && frame.position < p.duration) toggle()

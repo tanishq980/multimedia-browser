@@ -8,6 +8,34 @@ public class BrowserChecks {
         System.out.println("PASS | "+label);
     }
     public static void main(String[] args) {
+        test("whole local session",promptSession(3,3,2,0,false,false));
+        test("one track",promptSession(1,1,0,0,false,false));
+        test("skipped track",!promptSession(3,2,2,0,false,false));
+        test("not at end",!promptSession(3,3,1,0,false,false));
+        test("repeat one",!promptSession(2,2,1,1,false,false));
+        test("repeat all",!promptSession(2,2,1,2,false,false));
+        test("opened saved list",!promptSession(2,2,1,0,true,false));
+        test("room guest",!promptSession(2,2,1,0,false,true));
+        test("empty session",!promptSession(0,0,-1,0,false,false));
+        test("full session",promptSession(30,30,29,0,false,false));
+        test("reject oversize",!promptSession(31,31,30,0,false,false));
+        test("shared song stays",unusedAudio(Arrays.asList("a","b","a"),Arrays.asList("b")).equals(Arrays.asList("a")));
+        test("shared only",unusedAudio(Arrays.asList("a"),Arrays.asList("a")).isEmpty());
+        test("hide unknown progress",timeline(1,0)==-1);
+        test("progress floor",timeline(-1,300)==0);
+        test("halfway",timeline(90,180)==500);
+        test("ended",timeline(301,300)==1000);
+        test("long audio",timeline(Integer.MAX_VALUE,Integer.MAX_VALUE)==1000);
+        test("remote seek",keySeek(true,false,true,false));
+        test("ignore clock",!keySeek(false,false,true,false));
+        test("guest cannot seek",!keySeek(true,false,true,true));
+        test("drag commits on release",!keySeek(true,true,true,false));
+        test("no track",!keySeek(true,false,false,false));
+        test("unknown duration",compactStatus(true,true,1,0).equals("Playing"));
+        test("no toggle",compactStatus(false,false,0,0).equals("Web player"));
+        test("paused",compactStatus(false,true,1,0).equals("Paused"));
+        test("time caption",compactStatus(false,true,61,301).equals("1:01 / 5:01"));
+        test("clamp time",compactStatus(false,true,62,61).equals("1:01 / 1:01"));
         List<String> queue24=Arrays.asList("A", "B", " a ", "C", "b");
         test("dedup stable order",uniqueQueue(queue24).equals(Arrays.asList("A","B","C")));
         test("keep input for undo",queue24.size()==5);

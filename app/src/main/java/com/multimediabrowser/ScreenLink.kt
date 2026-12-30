@@ -93,6 +93,12 @@ internal open class LinkSession(private val room: RoomCallbacks? = null) {
             if(sending){
                 actions["Play on TV"]="PLAY"
                 actions["Pause on TV"]="PAUSE"
+                actions["Next track"]="NEXT"
+                actions["Previous track"]="PREV"
+                actions["Back 10 seconds"]="BACK10"
+                actions["Forward 10 seconds"]="AHEAD"
+                actions["Volume down"]="VOLDOWN"
+                actions["Volume up"]="VOLUP"
                 actions["Dim TV player"]="DIM"
                 actions["Restore TV brightness"]="LIGHT"
                 actions["Open Spotify"]="SPOTIFY"
@@ -101,12 +107,17 @@ internal open class LinkSession(private val room: RoomCallbacks? = null) {
             }
             actions["Disconnect"]="EXIT"
             val choices=actions.keys.toTypedArray()
-            AlertDialog.Builder(host).setTitle(label()).setItems(choices) { _, i ->
+            val list=ListView(host)
+            list.adapter=SoundRows(host,choices.toList())
+            val remote=AlertDialog.Builder(host).setTitle(if(sending)"TV remote" else label())
+                .setView(list).setNegativeButton("Close",null).show()
+            remote.window?.setGravity(android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL)
+            list.setOnItemClickListener { _,_,i,_ ->
                 val action=actions.getValue(choices[i])
-                if(current===s){
-                    if(action=="EXIT")disconnect() else if(sending)send(action,"")
-                }
-            }.setNegativeButton("Close", null).show()
+                if(current!==s){remote.dismiss();return@setOnItemClickListener}
+                if(action=="EXIT"){remote.dismiss();disconnect()}
+                else if(sending)send(action,"")
+            }
             return
         }
         AlertDialog.Builder(host).setTitle("Connect on the same Wi-Fi")
@@ -223,6 +234,7 @@ internal open class LinkSession(private val room: RoomCallbacks? = null) {
     }
     fun send(action: String, query: String) {
         val s = current ?: return
+        if(!StudioRules.remote(action) || (query.isNotEmpty() && action!="APPLE" && action!="SPOTIFY"))return
         if (s.ready && !s.tv) write(s, action, query.take(120).filterNot { it.isISOControl() })
     }
 
@@ -280,6 +292,7 @@ internal open class LinkSession(private val room: RoomCallbacks? = null) {
     }
 
     private fun join(host: Activity, text: String) {
+        if(abandoned || host.isFinishing || host.isDestroyed)return
         val parts = text.split('|')
         val port = parts.getOrNull(2)?.toIntOrNull() ?: 0
         if (parts.size != 5 || parts[0] != prefix || !Regex("""\d{1,3}(\.\d{1,3}){3}""").matches(parts[1]) ||

@@ -25,6 +25,13 @@ public class StudioChecks {
         check(band(5,200)==0);
         for(String action:new String[]{"HOME","APPLE","SPOTIFY","PLAY","PAUSE","DIM","LIGHT"})check(remote(action));
         for(String action:new String[]{"","PLAY X","STATE","OPEN","play",null})check(!remote(action));
+        for(String a:new String[]{"NEXT","PREV","AHEAD","BACK10","VOLUP","VOLDOWN"})check(remote(a));
+        check(!remote("NEXT URL")); check(!remote("VOLUME 100"));
+        check(canInvite(0,false,false));check(canInvite(3,false,false));check(!canInvite(4,false,false));
+        check(!canInvite(1,true,false));check(!canInvite(1,false,true));check(!canInvite(-1,false,false));
+        check(frameValid(0,1,0,0));check(frameValid(29,500,500,1));check(!frameValid(30,500,500,1));
+        check(!frameValid(-1,500,500,1));check(!frameValid(0,500,501,1));check(!frameValid(0,500,-1,1));
+        check(!frameValid(0,0,0,1));check(!frameValid(0,500,0,2));
         System.out.println("PASS | "+n+" studio checks");
     }
 }

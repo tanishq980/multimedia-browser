@@ -10,6 +10,9 @@ import java.util.Locale
 
 internal class SoundDock(private val host:Activity, private val web:WebView, root:View) {
     private val mini=host.findViewById<View>(R.id.mini19)
+    private val miniInfo=host.findViewById<View>(R.id.miniInfo25)
+    private val miniTime=host.findViewById<TextView>(R.id.miniTime25)
+    private val miniProgress=host.findViewById<ProgressBar>(R.id.miniProgress25)
     private val miniTitle=host.findViewById<TextView>(R.id.miniTitle19)
     private val miniPlay=host.findViewById<Button>(R.id.miniPlay19)
     private val miniNext=host.findViewById<Button>(R.id.miniNext19)
@@ -41,6 +44,9 @@ internal class SoundDock(private val host:Activity, private val web:WebView, roo
     }
     private var trackSeconds=0
     init {
+        val tone=com.multimediabrowser.Studio20.accent(host)
+        miniTime.setTextColor(tone)
+        miniProgress.progressTintList=android.content.res.ColorStateList.valueOf(tone)
         miniPlay.setOnClickListener { send("toggle") }
         miniNext.setOnClickListener { send("next") }
         bar.progressTintList=android.content.res.ColorStateList.valueOf(com.multimediabrowser.Studio20.accent(host))
@@ -97,13 +103,13 @@ internal class SoundDock(private val host:Activity, private val web:WebView, roo
     private fun clock(seconds:Int)=String.format(Locale.ROOT,"%d:%02d",seconds/60,seconds%60)
     private var voiceSeq=0L
     fun voice(op:String){
-        if(op!="play" && op!="pause")return
+        if(op !in setOf("play","pause","next","prev","back","ahead"))return
         val page=web.url
         val token=++voiceSeq
         val url=android.net.Uri.parse(page.orEmpty())
         fun message(text:String){Toast.makeText(host,text,Toast.LENGTH_SHORT).show()}
         if(url.scheme!="https" || url.host !in listOf("open.spotify.com","music.apple.com") || url.port !in listOf(-1,443)){
-            message("Voice playback unavailable on this page");return
+            message("Playback controls unavailable on this page");return
         }
         fun current()=token==voiceSeq && web.url==page && web.isShown && host.hasWindowFocus() && !host.isFinishing && !host.isDestroyed
         fun applyCommand(action:String){
@@ -111,6 +117,11 @@ internal class SoundDock(private val host:Activity, private val web:WebView, roo
             web.evaluateJavascript(js+"('"+action+"',0)"){raw ->
                 if(!current())return@evaluateJavascript
                 val data=runCatching{JSONObject(raw.orEmpty())}.getOrNull()
+                if(action in setOf("next","prev","back","ahead")){
+                    if(data==null || data.optString("note").isNotEmpty())message("This player does not offer that control")
+                    if(live)schedule(400L)
+                    return@evaluateJavascript
+                }
                 if(data==null || !data.optBoolean("play")){
                     message("No accessible playback control. Open the service’s player.")
                 }else if(data.optBoolean("active")==(op=="play")){
@@ -175,21 +186,20 @@ internal class SoundDock(private val host:Activity, private val web:WebView, roo
         val status=if(!canPlay) "Player" else if(active) "Playing" else "Paused"
         title.text=data.optString("title").take(100).ifBlank { "$service  ·  $status" }
         play.text=if(active) "Pause" else "Play"
-        val caption=if(len>0) "$status  ·  "+clock(pos)+" / "+clock(len) else "$service  ·  $status"
-        val track=android.text.TextUtils.ellipsize(data.optString("title").replace('\n',' ').trim().take(100).ifBlank { service },
-            miniTitle.paint,(miniTitle.width-miniTitle.paddingLeft-miniTitle.paddingRight).takeIf { it>0 }?.toFloat()
-                ?: 160f*host.resources.displayMetrics.density,android.text.TextUtils.TruncateAt.END).toString()
-        val line=android.text.SpannableString("$track\n$caption")
-        line.setSpan(android.text.style.RelativeSizeSpan(.8f),track.length+1,line.length,33)
-        line.setSpan(android.text.style.ForegroundColorSpan(com.multimediabrowser.Studio20.accent(host)),track.length+1,line.length,33)
-        if(miniTitle.text.toString()!=line.toString()) miniTitle.text=line
+        val caption=com.multimediabrowser.BrowserRules.compactStatus(active,canPlay,pos,len)
+        val track=data.optString("title").replace('\n',' ').trim().take(100).ifBlank { service }
+        if(miniTitle.text.toString()!=track) miniTitle.text=track
+        if(miniTime.text.toString()!=caption) miniTime.text=caption
+        val point=com.multimediabrowser.BrowserRules.timeline(pos,len)
+        miniProgress.visibility=if(point<0) View.GONE else View.VISIBLE
+        if(point>=0) miniProgress.progress=point
+        miniInfo.contentDescription="Open Sound controls. $track. $status. $caption"
         miniNext.contentDescription="Next track on $service"
         miniPlay.contentDescription=play.text.toString()+" on "+service
-        miniTitle.contentDescription="Open Sound controls. "+title.text
         miniPlay.text=play.text
         enable(miniPlay,canPlay)
         enable(miniNext,canNext)
-        mini.visibility=if(canPlay || canNext) View.VISIBLE else View.GONE
+        mini.visibility=if(canPlay || canNext || canPrev || canSeek) View.VISIBLE else View.GONE
         enable(play,canPlay);enable(prev,canPrev);enable(next,canNext)
         val jumps=data.optBoolean("showJumps") && canSeek && len>0
         enable(bar,canSeek);enable(back,jumps);enable(ahead,jumps)
@@ -211,10 +221,9 @@ internal class SoundDock(private val host:Activity, private val web:WebView, roo
         }
         val show=data.optBoolean("showDock") && (canPlay || canPrev || canNext || canSeek)
         if(!show){
+            for(button in listOf<View>(play,prev,next,back,ahead,bar)) enable(button,false)
             title.text="Website controls only"
-            hint.text=if((data.optString("probe").substringBefore('/').toIntOrNull() ?: 0)>0)
-                "Close, tap Play or Pause once, then reopen Sound"
-                else "Use the website for playback"
+            hint.text="Use $service for playback. Queue and timer are still available."
             hint.visibility=View.VISIBLE
             panel.visibility=View.VISIBLE
             report+=" · No supported Sound controls. Use the website player."

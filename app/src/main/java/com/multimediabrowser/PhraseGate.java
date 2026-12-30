@@ -26,9 +26,14 @@ public final class PhraseGate {
         return m.matches()?m.group(1).trim():"";
     }
     public static String transport(String raw){
-        String t=VoiceRules.clean(raw).toLowerCase(java.util.Locale.ROOT).replace(",","").trim();
+        String t=VoiceRules.clean(raw).toLowerCase(java.util.Locale.ROOT).replace(",","").trim()
+            .replaceFirst("^please +","").replaceFirst(" +please$","");
         if(t.matches("(?:play|resume|start)(?: (?:the )?(?:song|music|track))?|(?:gaana|gana|song|music) (?:chalao|chala do|play karo)|गाना (?:चलाओ|चला दो)"))return "play";
         if(t.matches("(?:stop|pause)(?: (?:the )?(?:song|music|track))?|(?:gaana|gana|song|music) (?:roko|rok do|band karo|pause karo)|गाना (?:रोको|बंद करो)"))return "pause";
+        if(t.matches("(?:next|skip)(?: (?:the )?(?:song|track))?|agla (?:gana|gaana)|अगला गाना"))return "next";
+        if(t.matches("(?:previous|last)(?: (?:song|track))?|pichla (?:gana|gaana)|पिछला गाना"))return "prev";
+        if(t.matches("(?:forward|ahead) (?:ten|10) seconds?"))return "ahead";
+        if(t.matches("back (?:ten|10) seconds?"))return "back";
         return "";
     }
     private void append(short[] pcm,int offset){

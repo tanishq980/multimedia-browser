@@ -132,9 +132,15 @@ class MainActivity : Activity(), LinkSession.Target {
                 updateQueue()
                 notifyVoice("Added ${entries.size} · Temporary queue ${queue.size}")
             }
-            cmd in listOf("volume up","volume badhao","awaz badhao","आवाज बढ़ाओ","वॉल्यूम बढ़ाओ") -> changeVolume(true)
-            cmd in listOf("volume down","volume kam karo","awaz kam karo","आवाज कम करो","वॉल्यूम कम करो") -> changeVolume(false)
+            cmd in listOf("volume up","volume badhao","awaz badhao","आवाज बढ़ाओ","वॉल्यूम बढ़ाओ") ->
+                if(ScreenLink.sending)ScreenLink.send("VOLUP","") else changeVolume(true)
+            cmd in listOf("volume down","volume kam karo","awaz kam karo","आवाज कम करो","वॉल्यूम कम करो") ->
+                if(ScreenLink.sending)ScreenLink.send("VOLDOWN","") else changeVolume(false)
             cmd in listOf("cancel timer","timer band karo") -> SleepTimer.set(this,0)
+            ScreenLink.sending && PhraseGate.transport(cmd).isNotEmpty() -> {
+                val op=PhraseGate.transport(cmd)
+                ScreenLink.send(if(op=="back")"BACK10" else op.uppercase(java.util.Locale.ROOT),"")
+            }
             PhraseGate.transport(cmd).isNotEmpty() -> notifyVoice("Open a song in Sound’s local or built-in player first")
             minutes>=0 -> SleepTimer.set(this,minutes)
             cmd in listOf("timer","sleep timer") -> SleepTimer.choose(this)
@@ -166,6 +172,7 @@ class MainActivity : Activity(), LinkSession.Target {
 
     override fun receive(action: String, query: String) {
         if (profile.blocked || action == "HOME") return
+        if(action=="VOLUP" || action=="VOLDOWN"){changeVolume(action=="VOLUP");return}
         if(action!="APPLE" && action!="SPOTIFY"){
             Platforms.note(this,"Open a built-in music player on this screen first")
             return
@@ -181,7 +188,14 @@ class MainActivity : Activity(), LinkSession.Target {
         super.onSaveInstanceState(outState)
     }
 
+    private fun tintQueue25() {
+        val button=findViewById<View>(R.id.dockQueue) as? ImageButton ?: return
+        button.contentDescription=if(queue.isEmpty()) "Temporary queue, empty" else "Temporary queue, ${queue.size} entries"
+        button.imageTintList=android.content.res.ColorStateList.valueOf(
+            if(queue.isEmpty()) 0xFFF0F9FF.toInt() else Studio20.accent(this))
+    }
     private fun updateQueue() {
+        tintQueue25()
         findViewById<TextView>(R.id.sessionQueue).text =
             if (queue.isEmpty()) "Start a temporary queue" else "Temporary queue  ·  ${queue.size}"
     }
@@ -335,6 +349,7 @@ class MainActivity : Activity(), LinkSession.Target {
     private val accentIndex get() = prefs.getInt("accentIndex", 0).coerceIn(0, accents.lastIndex)
 
     private fun applyAccent() {
+        tintQueue25()
         val index = accentIndex
         val color = android.graphics.Color.parseColor(
             arrayOf("#A4F7EE", "#D2B7FF", "#FFB591", "#9EE0FF", prefs.getString("customAccent", "#8DF0CA") ?: "#8DF0CA")[index]
@@ -455,7 +470,7 @@ class MainActivity : Activity(), LinkSession.Target {
                 }.show()
         }
         row(R.id.am_about) {
-            AlertDialog.Builder(this).setTitle("sound.  ·  1.0.0-rc22").setMessage("Music browser for Android phone and TV. Local profile and library on this device. Each music service manages its own sign-in and playback.")
+            AlertDialog.Builder(this).setTitle("sound.  ·  "+packageManager.getPackageInfo(packageName,0).versionName).setMessage("Music browser for Android phone and TV. Local profile and library on this device. Each music service manages its own sign-in and playback.")
                 .setPositiveButton(R.string.au_close, null).show()
         }
         val density = resources.displayMetrics.density

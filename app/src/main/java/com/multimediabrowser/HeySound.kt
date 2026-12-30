@@ -70,7 +70,7 @@ internal class HeySound(private val host:Activity,private val allowed:()->Boolea
     private fun ready()=resumed && host.hasWindowFocus() && !host.isFinishing && !host.isDestroyed && allowed()
     private var teach=-1
     private var pendingLocal=false
-    private val phrases=listOf("play the song","stop the song","volume down","volume up")
+    private val phrases=listOf("play the song","stop the song","volume down","volume up","next song","previous song")
     private fun local()=prefs.getBoolean("direct11",false)
     private var banner:android.widget.TextView?=null
     private fun prompt(text:String){
@@ -114,10 +114,10 @@ internal class HeySound(private val host:Activity,private val allowed:()->Boolea
             val i=position-1
             d.dismiss()
             when(i){
-                in 0..4 -> {
-                    if(i==4 && phrases.indices.none{prefs.contains("local11_$it")})toast("Train a shortcut first")
+                in 0..6 -> {
+                    if(i==phrases.size && phrases.indices.none{prefs.contains("local11_$it")})toast("Train a shortcut first")
                     else {
-                        teach=if(i==4)-1 else i
+                        teach=if(i==phrases.size)-1 else i
                         if(permission())localArm()
                         else {
                             waiting=true
@@ -126,14 +126,14 @@ internal class HeySound(private val host:Activity,private val allowed:()->Boolea
                         }
                     }
                 }
-                5 -> AlertDialog.Builder(host).setTitle("Preferred microphone")
+                7 -> AlertDialog.Builder(host).setTitle("Preferred microphone")
                     .setItems(arrayOf("Wired headset","Phone")){_,which->
                         prefs.edit().putBoolean("phoneMic10",which==1).apply()
                         lastRoute=""
                     }.setOnDismissListener{refresh()}.show()
-                6 -> legacyOptions()
-                7 -> disable()
-                8 -> {
+                8 -> legacyOptions()
+                9 -> disable()
+                10 -> {
                     disable()
                     val edit=prefs.edit()
                     for(idx in phrases.indices)edit.remove("local11_$idx")
@@ -218,7 +218,7 @@ internal class HeySound(private val host:Activity,private val allowed:()->Boolea
     }
     fun resume(){resumed=true;refresh()}
     fun pauseFocus(){if(busy)pauseListening()}
-    fun pause(){resumed=false;if(teach>=0)disable() else pauseListening()}
+    fun pause(){resumed=false;if(teach>=0 && !waiting)disable() else pauseListening()}
     private fun pauseListening(){
         hidePrompt()
         generation++
@@ -264,7 +264,7 @@ internal class HeySound(private val host:Activity,private val allowed:()->Boolea
         val direct=local() && !setup
         val target=teach
         val fast=(quick() || direct) && !setup
-        val preferPhone=fast && prefs.getBoolean("phoneMic10",false)
+        val preferPhone=prefs.getBoolean("phoneMic10",false)
         indicator(true)
         worker.execute {
             if(generation!=token)return@execute
@@ -431,6 +431,10 @@ internal class HeySound(private val host:Activity,private val allowed:()->Boolea
                         attempts=0
                         command(phrase)
                     }
+                    text.isNullOrBlank() && (error==SpeechRecognizer.ERROR_NO_MATCH || error==SpeechRecognizer.ERROR_SPEECH_TIMEOUT || error==0)->{
+                        status("No clear command · listening again")
+                        attempts=0
+                    }
                     text!=null->{
                         status("Speech heard without Hey Sound")
                         attempts=0
@@ -470,11 +474,11 @@ internal class HeySound(private val host:Activity,private val allowed:()->Boolea
                 override fun onError(error:Int){finish(null,error)}
                 override fun onResults(results:Bundle?){
                     val choices=results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
-                    val first=choices.firstOrNull()
+                    val first=choices.firstOrNull { it.isNotBlank() }
                     val alternative=if(clip!=null && PhraseGate.command(first.orEmpty()).isEmpty()){
                         choices.take(3).firstOrNull {
                             val action=PhraseGate.transport(PhraseGate.command(it))
-                            action.isNotEmpty() && action==PhraseGate.transport(first.orEmpty().substringAfter("sound ", ""))
+                            action.isNotEmpty() && action==PhraseGate.transport(first.orEmpty().lowercase(java.util.Locale.ROOT).substringAfter("sound ", ""))
                         }
                     } else null
                     finish(alternative?:first)

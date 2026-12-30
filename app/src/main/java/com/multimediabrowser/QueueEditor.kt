@@ -56,7 +56,10 @@ internal class QueueEditor(
                 .setPositiveButton("Clear") { _, _ -> change(0) { draft.clear() } }
                 .setNegativeButton("Cancel", null).show()
         }
-        root.findViewById<TextView>(R.id.qClear).text = "Manage"
+        root.findViewById<TextView>(R.id.qClear).apply {
+            text = "Manage"
+            setTextColor(tone)
+        }
         bind(R.id.qClear) {
             val clean=BrowserRules.uniqueQueue(draft)
             val removed=draft.size-clean.size
@@ -74,7 +77,7 @@ internal class QueueEditor(
         val screen = host.resources.displayMetrics
         dialog.window?.setLayout(minOf((screen.widthPixels * .94f).toInt(), (520 * screen.density).toInt()),
             (screen.heightPixels * .82f).toInt())
-        root.findViewById<View>(R.id.qAdd).requestFocus()
+        root.findViewById<View>(if(draft.size<30) R.id.qAdd else R.id.qList).requestFocus()
     }
 
     private fun applyDraft() {
@@ -85,7 +88,8 @@ internal class QueueEditor(
     private fun render(position: Int = 0) {
         root.findViewById<TextView>(R.id.qTitle).text = "Temporary queue  ·  ${draft.size}/30"
         root.findViewById<TextView>(R.id.queueHelp20).text=if(draft.isEmpty())
-            "Add songs in listening order" else "$provider  ·  Tap an entry to search or edit"
+            "Add songs in listening order" else if(draft.size>=30)
+            "Queue full · Manage repeats or remove an entry" else "$provider  ·  Select a search to edit or move it"
         list.adapter = ArrayAdapter<String>(host, R.layout.queue_entry,
             draft.mapIndexed { i, song -> "${i + 1}.  $song" })
         if (draft.isNotEmpty()) list.setSelection(position.coerceIn(0, draft.lastIndex))
