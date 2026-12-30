@@ -4,8 +4,14 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 
-class BrowserClient(private val started: () -> Unit, private val pageFailed: () -> Unit) : WebViewClient() {
+class BrowserClient(private val started: () -> Unit, private val pageFailed: () -> Unit, private val exited: (WebView) -> Unit) : WebViewClient() {
     private val persist=Runnable { com.multimediabrowser.BrowserPreferences.flushCookies() }
+    @android.annotation.TargetApi(26)
+    override fun onRenderProcessGone(view:WebView,detail:android.webkit.RenderProcessGoneDetail):Boolean {
+        view.removeCallbacks(persist)
+        exited(view)
+        return true
+    }
     override fun onPageFinished(view:WebView,url:String) {
         super.onPageFinished(view,url)
         if(url.startsWith("https://",true) && url==view.url){

@@ -10,9 +10,15 @@ import java.util.concurrent.Executors
 
 internal object BrowserPreferences {
     private val writer = Executors.newSingleThreadExecutor()
+    private val flushPending=java.util.concurrent.atomic.AtomicBoolean(false)
     fun flushCookies() {
         val manager=runCatching { CookieManager.getInstance() }.getOrNull() ?: return
-        writer.execute { runCatching { manager.flush() } }
+        // Merge pending requests. A request during a write queues one more pass.
+        if(!flushPending.compareAndSet(false,true))return
+        writer.execute {
+            flushPending.set(false)
+            runCatching { manager.flush() }
+        }
     }
     fun lite(a: Activity): Boolean {
         val manager=a.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager

@@ -22,7 +22,8 @@ internal class SoundDock(private val host:Activity, private val web:WebView, roo
     private val next=root.findViewById<Button>(R.id.soundNext6)
     private val back=root.findViewById<Button>(R.id.soundBack6)
     private val ahead=root.findViewById<Button>(R.id.soundAhead6)
-    private val js=host.assets.open("sound-controls.js").bufferedReader().use { it.readText() }
+    private val js by lazy { host.assets.open("sound-controls.js").bufferedReader().use { it.readText() } }
+    private val lite by lazy { com.multimediabrowser.BrowserPreferences.lite(host) }
     var report="Waiting for player"
         private set
     private var live=false
@@ -87,7 +88,7 @@ internal class SoundDock(private val host:Activity, private val web:WebView, roo
         schedule(450)
     }
     fun start(){lastProbe="";live=true;schedule(0)}
-    fun stop(){mini.visibility=View.GONE;panel.visibility=View.GONE;live=false;pendingCheck="";sequence++;dragging=false;web.removeCallbacks(poll);web.removeCallbacks(commit)}
+    fun stop(){voiceSeq++;mini.visibility=View.GONE;panel.visibility=View.GONE;live=false;pendingCheck="";sequence++;dragging=false;web.removeCallbacks(poll);web.removeCallbacks(commit)}
     private fun schedule(delay:Long){
         web.removeCallbacks(poll)
         if(live) web.postDelayed(poll,delay)
@@ -122,7 +123,7 @@ internal class SoundDock(private val host:Activity, private val web:WebView, roo
     }
     private fun send(cmd:String,units:Int=0){
         if(!live)return
-        if(!available()){reset();schedule(2500);return}
+        if(!available()){reset();if(web.isShown) schedule(8000L);return}
         if(dragging){schedule(500);return}
         val stamp=++sequence
         val url=web.url
@@ -149,7 +150,8 @@ internal class SoundDock(private val host:Activity, private val web:WebView, roo
                     else -> (data.optDouble("ratio",0.0)+(if(cmd=="ahead") step else -step)).coerceIn(0.0,1.0)
                 }
             }
-            schedule(if(cmd!="read") 400L else if(panel.isShown) 1200L else 2500L)
+            schedule(com.multimediabrowser.BrowserRules.nextProbe(
+                cmd!="read",pendingCheck.isNotEmpty(),panel.isShown,mini.isShown,lite))
         }
     }
     private var lastProbe=""

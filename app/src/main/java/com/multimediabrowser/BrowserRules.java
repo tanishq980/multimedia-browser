@@ -6,6 +6,17 @@ import java.util.List;
 /** No Android dependency. History stores provider names only, never request URLs. */
 public final class BrowserRules {
     private BrowserRules() {}
+    public static long nextProbe(boolean command, boolean checking, boolean expanded,
+                                 boolean mini, boolean lite) {
+        if (command) return 400L;
+        if (checking) return 1400L;
+        if (expanded) return lite ? 1800L : 1200L;
+        if (mini) return lite ? 4000L : 2500L;
+        return lite ? 8000L : 5000L;
+    }
+    public static boolean retainHistory(int bytes) {
+        return bytes>0 && bytes<=192*1024;
+    }
     public static boolean needsNightRefresh(boolean active, long timer, float alpha,
                                             float target, float gain, float limit) {
         return active || timer != 0 || alpha != target || gain != limit;

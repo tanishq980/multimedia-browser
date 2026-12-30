@@ -8,6 +8,17 @@ public class BrowserChecks {
         System.out.println("PASS | "+label);
     }
     public static void main(String[] args) {
+        test("no empty history",!retainHistory(0));
+        test("bounded history",retainHistory(192*1024));
+        test("oversized history",!retainHistory(192*1024+1));
+        test("commands first",nextProbe(true,true,true,true,true)==400);
+        test("pending confirmation",nextProbe(false,true,false,true,true)==1400);
+        test("panel",nextProbe(false,false,true,false,false)==1200);
+        test("mini",nextProbe(false,false,false,true,false)==2500);
+        test("idle",nextProbe(false,false,false,false,false)==5000);
+        test("lite idle",nextProbe(false,false,false,false,true)==8000);
+        test("lite mini",nextProbe(false,false,false,true,true)==4000);
+        test("lite panel",nextProbe(false,false,true,true,true)==1800);
         String site="https://open.spotify.com";
         String id="android.webkit.resource.PROTECTED_MEDIA_ID";
         String[] only={id};

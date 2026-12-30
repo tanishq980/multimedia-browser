@@ -52,6 +52,19 @@ class BrowserActivity : Activity(), LinkSession.Target {
 
     private lateinit var web: WebView
     private lateinit var recovery: View
+    private var rendererLost=false
+    private fun rendererExited(dead:WebView) {
+        if(rendererLost)return
+        rendererLost=true
+        dock.stop()
+        closePrompt(true)
+        controls.dismiss()
+        if(edited)publishQueue()
+        (dead.parent as? ViewGroup)?.removeView(dead)
+        dead.destroy()
+        finish()
+        Toast.makeText(applicationContext,"Player closed. Reopen the service from Home.",Toast.LENGTH_LONG).show()
+    }
     private var lastSearch = ""
     private var service = "Spotify"
     private var pendingPlatform: String? = null
@@ -78,7 +91,7 @@ class BrowserActivity : Activity(), LinkSession.Target {
         findViewById<View>(R.id.tab3).setOnClickListener {
             if (Platforms.tab(this,service)) finish()
         }
-        web.webViewClient = BrowserClient({ dock.pageChanged(); closePrompt(); showRecovery(false) },{ showRecovery(true) })
+        web.webViewClient = BrowserClient({ dock.pageChanged(); closePrompt(); showRecovery(false) },{ showRecovery(true) },::rendererExited)
         web.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) {
                 askMedia(request)
@@ -115,7 +128,9 @@ class BrowserActivity : Activity(), LinkSession.Target {
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT
             ) { back() }
         }
-        if (state == null || web.restoreState(state) == null) {
+        val savedBrowser=state?.getBundle("browser22")
+        val restored=savedBrowser!=null && runCatching { web.restoreState(savedBrowser)!=null }.getOrDefault(false)
+        if (!restored) {
             web.loadUrl(Platforms.url(service,lastSearch))
         }
         updateTitle(web.url)
@@ -124,7 +139,7 @@ class BrowserActivity : Activity(), LinkSession.Target {
     }
 
     private val hands by lazy {
-        HeySound(this,{ ::web.isInitialized && web.isShown && com.multimediabrowser.Platforms.detect(android.net.Uri.parse(web.url.orEmpty()).host.orEmpty())!=null },{ on ->
+        HeySound(this,{ ::web.isInitialized && !rendererLost && web.isShown && com.multimediabrowser.Platforms.detect(android.net.Uri.parse(web.url.orEmpty()).host.orEmpty())!=null },{ on ->
             findViewById<TextView>(R.id.soundFloat7)?.text=if(on) "● sound." else "sound."
         },::runVoice)
     }
@@ -187,7 +202,7 @@ class BrowserActivity : Activity(), LinkSession.Target {
         foreground19=false
         hands.pause()
         closePrompt()
-        dock.stop()
+        if(!rendererLost)dock.stop()
         night.pause()
         ScreenLink.pause(this)
         super.onPause()
@@ -605,10 +620,10 @@ class BrowserActivity : Activity(), LinkSession.Target {
         findViewById<View>(R.id.miniTitle19).setOnClickListener { openPanel() }
         findViewById<View>(R.id.miniHide19).setOnClickListener {
             miniHidden19=true
-            dock.stop()
+            if(!rendererLost)dock.stop()
         }
         controls.setOnDismissListener {
-            if(!foreground19 || miniHidden19) dock.stop()
+            if(!rendererLost && (!foreground19 || miniHidden19)) dock.stop()
         }
         fun bind(id:Int,action:()->Unit){
             body.findViewById<View>(id).setOnClickListener { controls.dismiss();action() }
@@ -688,16 +703,27 @@ class BrowserActivity : Activity(), LinkSession.Target {
         outState.putStringArrayList("queue7",ArrayList(queue))
         outState.putBoolean("queueEdited7",edited)
         outState.putString("platform",service)
-        web.saveState(outState)
+        if(rendererLost)return
+        val browser=Bundle()
+        runCatching {
+            if(web.saveState(browser)!=null){
+                val parcel=android.os.Parcel.obtain()
+                try {
+                    parcel.writeBundle(browser)
+                    if(BrowserRules.retainHistory(parcel.dataSize()))outState.putBundle("browser22",browser)
+                } finally { parcel.recycle() }
+            }
+        }
         super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {
         closePrompt()
-        dock.stop()
+        if(!rendererLost)dock.stop()
         controls.dismiss()
         night.destroy()
         SleepTimer.detach(this)
+        if(rendererLost){ super.onDestroy(); return }
         web.stopLoading()
         (web.parent as? ViewGroup)?.removeView(web)
         BrowserPreferences.cleanup(this,web)
