@@ -126,6 +126,35 @@ internal class MoodLibrary(
         librarySheet.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(Studio20.accent(host))
     }
 
+    private fun editPlaylist(item: Saved) {
+        val form=host.layoutInflater.inflate(R.layout.mood_save,null)
+        val name=form.findViewById<EditText>(R.id.moodName)
+        val picker=form.findViewById<Spinner>(R.id.moodPicker)
+        picker.adapter=ArrayAdapter<String>(host,android.R.layout.simple_spinner_dropdown_item,moods)
+        picker.setSelection(moods.indexOf(item.mood))
+        name.setText(item.name)
+        val prompt=AlertDialog.Builder(host).setTitle("Edit playlist").setView(form)
+            .setPositiveButton("Save",null).setNegativeButton("Cancel",null).show()
+        prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val label=name.text.toString().trim()
+            val mood=moods.getOrNull(picker.selectedItemPosition) ?: return@setOnClickListener
+            val current=read()?.toMutableList() ?: return@setOnClickListener
+            val index=current.indexOf(item)
+            when {
+                index<0 -> notice("Playlist changed. Reopen Library.")
+                label.isBlank() -> name.error="Enter a name"
+                current.indices.any { it!=index && current[it].mood==mood && current[it].name.equals(label,true) } ->
+                    name.error="Name already used in $mood"
+                else -> {
+                    current[index]=item.copy(name=label,mood=mood)
+                    write(current)
+                    prompt.dismiss()
+                    notice("Saved to Library · $mood")
+                }
+            }
+        }
+    }
+
     private fun inspect(item: Saved) {
         val lines = item.entries.mapIndexed { i, q -> "${i + 1}. $q" }
         AlertDialog.Builder(host).setTitle(item.name)
@@ -135,11 +164,17 @@ internal class MoodLibrary(
                     .setPositiveButton("Load") { _, _ -> replaceQueue(item.entries) }
                     .setNegativeButton("Cancel", null).show()
             }
-            .setNeutralButton("Delete") { _, _ ->
+            .setNeutralButton("Manage") { _, _ ->
+                AlertDialog.Builder(host).setTitle(item.name)
+                    .setItems(arrayOf("Edit name or mood","Delete playlist")) { _, i ->
+                        if(i==0) editPlaylist(item) else confirmDelete(item)
+                    }.setNegativeButton("Back") { _, _ -> inspect(item) }.show()
+            }.setNegativeButton("Close", null).show()
+    }
+    private fun confirmDelete(item: Saved) {
                 AlertDialog.Builder(host).setMessage("Delete ${item.name} from ${item.mood}?")
                     .setPositiveButton("Delete") { _, _ ->
                         read()?.let { write(it - item); notice("Playlist deleted") }
                     }.setNegativeButton("Cancel", null).show()
-            }.setNegativeButton("Close", null).show()
     }
 }

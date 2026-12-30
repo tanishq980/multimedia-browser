@@ -43,7 +43,7 @@ internal class SoundDock(private val host:Activity, private val web:WebView, roo
     init {
         miniPlay.setOnClickListener { send("toggle") }
         miniNext.setOnClickListener { send("next") }
-        bar.progressTintList=android.content.res.ColorStateList.valueOf(0xFF83EFDB.toInt())
+        bar.progressTintList=android.content.res.ColorStateList.valueOf(com.multimediabrowser.Studio20.accent(host))
         bar.thumbTintList=android.content.res.ColorStateList.valueOf(0xFFFFEDCB.toInt())
         title.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL))
         hint.letterSpacing=0.035f
@@ -175,7 +175,16 @@ internal class SoundDock(private val host:Activity, private val web:WebView, roo
         val status=if(!canPlay) "Player" else if(active) "Playing" else "Paused"
         title.text=data.optString("title").take(100).ifBlank { "$service  ·  $status" }
         play.text=if(active) "Pause" else "Play"
-        miniTitle.text=title.text
+        val caption=if(len>0) "$status  ·  "+clock(pos)+" / "+clock(len) else "$service  ·  $status"
+        val track=android.text.TextUtils.ellipsize(data.optString("title").replace('\n',' ').trim().take(100).ifBlank { service },
+            miniTitle.paint,(miniTitle.width-miniTitle.paddingLeft-miniTitle.paddingRight).takeIf { it>0 }?.toFloat()
+                ?: 160f*host.resources.displayMetrics.density,android.text.TextUtils.TruncateAt.END).toString()
+        val line=android.text.SpannableString("$track\n$caption")
+        line.setSpan(android.text.style.RelativeSizeSpan(.8f),track.length+1,line.length,33)
+        line.setSpan(android.text.style.ForegroundColorSpan(com.multimediabrowser.Studio20.accent(host)),track.length+1,line.length,33)
+        if(miniTitle.text.toString()!=line.toString()) miniTitle.text=line
+        miniNext.contentDescription="Next track on $service"
+        miniPlay.contentDescription=play.text.toString()+" on "+service
         miniTitle.contentDescription="Open Sound controls. "+title.text
         miniPlay.text=play.text
         enable(miniPlay,canPlay)

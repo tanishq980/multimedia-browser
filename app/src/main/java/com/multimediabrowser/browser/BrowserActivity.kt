@@ -318,7 +318,10 @@ class BrowserActivity : Activity(), LinkSession.Target {
         if(rendererLost || isFinishing || isDestroyed)return
         if(!automatic && pendingPlatform==name && lastSearch==query && recovery.visibility!=View.VISIBLE)return
         val active=Platforms.detect(Uri.parse(web.url.orEmpty()).host.orEmpty())
-        if (BrowserRules.keepPage(active,name,query,recovery.visibility==View.VISIBLE,pendingPlatform!=null)) {
+        val failed=recovery.visibility==View.VISIBLE
+        val sameResults=pendingPlatform==null && active==name &&
+            BrowserRules.sameSearch(web.url,Platforms.url(name,query),query,failed)
+        if (sameResults || BrowserRules.keepPage(active,name,query,failed,pendingPlatform!=null)) {
             Platforms.remember(this,name)
             Platforms.record(this,name)
             service=name

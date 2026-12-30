@@ -6,6 +6,27 @@ import java.util.List;
 /** No Android dependency. History stores provider names only, never request URLs. */
 public final class BrowserRules {
     private BrowserRules() {}
+    public static List<String> uniqueQueue(List<String> entries) {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        List<String> result = new ArrayList<>();
+        for (String q : entries) {
+            String key = q.trim().toLowerCase(java.util.Locale.ROOT);
+            if (!key.isEmpty() && seen.add(key)) result.add(q);
+        }
+        return result;
+    }
+    public static boolean keepLocal(boolean optIn, boolean playing, boolean following,
+                                     boolean closing, boolean rotating) {
+        return optIn && playing && !following && !closing && !rotating;
+    }
+    public static boolean sameSearch(String current, String target, String query, boolean failed) {
+        return !failed && query != null && !query.trim().isEmpty() && target != null &&
+            target.startsWith("https://") && target.equals(current);
+    }
+    public static int fadeDelay(boolean moving, boolean background) {
+        if (background) return 250;
+        return moving ? 50 : 250;
+    }
     // Only repeat a provider GET that Sound itself generated. Never replay a sign-in form.
     public static long retryDelay(String target, String failed, String method, int attempts) {
         if (target == null || !target.startsWith("https://") || !target.equals(failed)

@@ -8,6 +8,26 @@ public class BrowserChecks {
         System.out.println("PASS | "+label);
     }
     public static void main(String[] args) {
+        List<String> queue24=Arrays.asList("A", "B", " a ", "C", "b");
+        test("dedup stable order",uniqueQueue(queue24).equals(Arrays.asList("A","B","C")));
+        test("keep input for undo",queue24.size()==5);
+        test("empty draft",uniqueQueue(Collections.emptyList()).isEmpty());
+        test("different versions",uniqueQueue(Arrays.asList("Track","Track live")).size()==2);
+        test("local opt in",keepLocal(true,true,false,false,false));
+        test("default pause",!keepLocal(false,true,false,false,false));
+        test("never auto start",!keepLocal(true,false,false,false,false));
+        test("guest stays paused",!keepLocal(true,true,true,false,false));
+        test("exit stops",!keepLocal(true,true,false,true,false));
+        test("rotate stops",!keepLocal(true,true,false,false,true));
+        String url24="https://example.org/search?q=a";
+        test("same results",sameSearch(url24,url24,"a",false));
+        test("different results",!sameSearch(url24,url24+"b","ab",false));
+        test("retry errors",!sameSearch(url24,url24,"a",true));
+        test("ignore blank",!sameSearch(url24,url24," ",false));
+        test("no page",!sameSearch(null,url24,"a",false));
+        test("fade moving",fadeDelay(true,false)==50);
+        test("fade settled",fadeDelay(false,false)==250);
+        test("fade background",fadeDelay(true,true)==250);
         String target23="https://open.spotify.com/";
         test("first retry",retryDelay(target23,target23,"GET",0)==2500);
         test("second retry",retryDelay(target23,target23,"GET",1)==7500);

@@ -41,6 +41,37 @@ class LocalMusicActivity : Activity() {
     private var eq: Equalizer? = null
     private var ready = false
     private var visible = false
+    private var routeRegistered=false
+    private var pauseSession:android.media.session.MediaSession?=null
+    private val noisyRoute=object:BroadcastReceiver(){
+        override fun onReceive(context:Context,intent:Intent){
+            if(intent.action==AudioManager.ACTION_AUDIO_BECOMING_NOISY && ready) lostFocus()
+        }
+    }
+    private fun endBackground() {
+        pauseSession?.release()
+        pauseSession=null
+        if(!visible && ::night.isInitialized) night.pause()
+    }
+    private fun backgroundCurrent():Boolean {
+        if(!routeRegistered || !BrowserRules.keepLocal(prefs.getBoolean("background24",false),
+                ready && player?.isPlaying==true,room.following,isFinishing,isChangingConfigurations))return false
+        return runCatching {
+            val session=android.media.session.MediaSession(this,"SoundLocal")
+            pauseSession=session
+            session.setCallback(object:android.media.session.MediaSession.Callback(){
+                override fun onPause(){ if(pauseSession===session) pauseTrack() }
+                override fun onStop(){ onPause() }
+            },clock)
+            session.setPlaybackState(android.media.session.PlaybackState.Builder()
+                .setActions(android.media.session.PlaybackState.ACTION_PAUSE or android.media.session.PlaybackState.ACTION_STOP)
+                .setState(android.media.session.PlaybackState.STATE_PLAYING,player!!.currentPosition.toLong(),1f)
+                .build())
+            session.isActive=true
+            night.continueFade()
+            true
+        }.getOrElse { endBackground(); false }
+    }
     private var dragging = false
     private var expanded = false
     private lateinit var sky: NightSky
@@ -69,6 +100,12 @@ class LocalMusicActivity : Activity() {
         sky.lite = prefs.getBoolean("musicLite",BrowserPreferences.lite(this))
         sky.night = intent.getBooleanExtra("enableDj",false) || prefs.getBoolean("djNight",false)
         sky.scene=prefs.getInt("studioScene",0).coerceIn(0,2)
+        routeRegistered=runCatching {
+            val filter=IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+            if(Build.VERSION.SDK_INT>=33) registerReceiver(noisyRoute,filter,Context.RECEIVER_NOT_EXPORTED)
+            else registerReceiver(noisyRoute,filter)
+            true
+        }.getOrDefault(false)
         action(R.id.studio14){studio()}
         updateModes()
         SleepTimer.attach(this)
@@ -107,7 +144,8 @@ class LocalMusicActivity : Activity() {
     private fun studio(){
         val choices=listOf("Repeat · "+repeats[repeatMode],"DJ scene · "+scenes[sky.scene],
             "Lyrics timing · "+lyricDelay+" ms","Back 10 seconds","Forward 10 seconds",
-            "Track EQ & presets","Night timer","Sync Room")
+            "Track EQ & presets","Night timer","Sync Room",
+            "Background track · "+if(prefs.getBoolean("background24",false)) "On" else "Off")
         AlertDialog.Builder(this).setTitle("Studio").setAdapter(SoundRows(this,choices)){_,which->
             when(which){
                 0 -> if(room.following)note("Host controls repeat") else
@@ -132,6 +170,11 @@ class LocalMusicActivity : Activity() {
                 5 -> equalizer()
                 6 -> night.menu()
                 7 -> room.menu()
+                8 -> AlertDialog.Builder(this).setTitle("Background track")
+                    .setMessage("Keep this local track playing when you lock the screen or switch apps. Stops at track end or when Sound closes. Android may stop playback. Room guests pause.")
+                    .setPositiveButton("On"){_,_->prefs.edit().putBoolean("background24",true).apply()}
+                    .setNegativeButton("Off"){_,_->prefs.edit().putBoolean("background24",false).apply()}
+                    .setNeutralButton("Cancel",null).show()
             }
         }.setNegativeButton("Close",null).show()
     }
@@ -269,6 +312,7 @@ class LocalMusicActivity : Activity() {
         }
         p.setOnCompletionListener {
             if (p === player && ready) {
+                endBackground()
                 if (room.following) return@setOnCompletionListener
                 val nextIndex=StudioRules.advance(index,tracks.size,repeatMode)
                 if (nextIndex>=0 && visible) load(nextIndex,true)
@@ -305,6 +349,7 @@ class LocalMusicActivity : Activity() {
         label(R.id.localTitle).text = "Cannot open track. Try another file."
     }
     private fun releaseTrack() {
+        endBackground()
         eqDialog?.dismiss(); eqDialog = null
         ready = false
         dragging = false
@@ -336,6 +381,7 @@ class LocalMusicActivity : Activity() {
     }
     private fun lostFocus() { if (room.following) room.close(); pauseTrack() }
     private fun pauseTrack() {
+        endBackground()
         if (ready && player?.isPlaying == true) {
             player?.pause()
             label(R.id.localPlay).text = "Play"
@@ -391,9 +437,29 @@ class LocalMusicActivity : Activity() {
         super.onWindowFocusChanged(hasFocus)
         if(hasFocus)quickVoice.refresh() else quickVoice.pauseFocus()
     }
-    override fun onResume() { super.onResume(); visible = true; quickVoice.resume(); night.resume(); clock.post(tick) }
-    override fun onPause() { visible = false; quickVoice.pause(); night.pause(); clock.removeCallbacks(tick); pauseTrack(); super.onPause() }
-    override fun onDestroy() { night.destroy(); SleepTimer.detach(this); room.close(); releaseTrack(); super.onDestroy() }
+    override fun onResume() {
+        super.onResume()
+        visible=true
+        endBackground()
+        quickVoice.resume()
+        night.resume()
+        clock.post(tick)
+    }
+    override fun onPause() {
+        visible=false
+        quickVoice.pause()
+        clock.removeCallbacks(tick)
+        if(!backgroundCurrent()) pauseTrack()
+        super.onPause()
+    }
+    override fun onDestroy() {
+        if(routeRegistered) unregisterReceiver(noisyRoute)
+        night.destroy()
+        SleepTimer.detach(this)
+        room.close()
+        releaseTrack()
+        super.onDestroy()
+    }
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode in listOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,KeyEvent.KEYCODE_MEDIA_NEXT,
                 KeyEvent.KEYCODE_MEDIA_PREVIOUS,KeyEvent.KEYCODE_MEDIA_PLAY,KeyEvent.KEYCODE_MEDIA_PAUSE,
