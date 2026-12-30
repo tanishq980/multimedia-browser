@@ -50,6 +50,14 @@ class PhraseChecks {
         check(detect(60,90,27).length>90*640);
         check(PhraseGate.command("Hey साउंड   stop the song").equals("stop the song"));
         check(PhraseGate.command("hey song pause").isEmpty());
+        for(String text:new String[]{"next","skip the song","agla gaana","अगला गाना"})check(PhraseGate.transport(text).equals("next"));
+        check(PhraseGate.transport("previous song").equals("prev"));
+        check(PhraseGate.transport("forward ten seconds").equals("ahead"));
+        check(PhraseGate.transport("back 10 seconds").equals("back"));
+        check(PhraseGate.transport("please pause the song").equals("pause"));
+        check(PhraseGate.transport("play music please").equals("play"));
+        check(PhraseGate.transport("play music by someone").isEmpty());
+        check(PhraseGate.command("next track").isEmpty());
         var empty=new PhraseGate();
         for(int i=0;i<110;i++)empty.accept(new short[320]);
         check(empty.noInput());

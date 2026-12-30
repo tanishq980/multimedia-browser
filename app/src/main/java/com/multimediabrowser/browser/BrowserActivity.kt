@@ -211,6 +211,7 @@ class BrowserActivity : Activity(), LinkSession.Target {
     override fun onResume() {
         super.onResume()
         foreground19=true
+        if(controls.isShowing) updateTimer25.run()
         hands.resume()
         if(rendererLost)return
         if(delay23>0L) recovery.postDelayed(retry23,delay23)
@@ -226,6 +227,7 @@ class BrowserActivity : Activity(), LinkSession.Target {
 
     override fun onPause() {
         foreground19=false
+        panelRoot.removeCallbacks(updateTimer25)
         recovery.removeCallbacks(retry23)
         hands.pause()
         closePrompt()
@@ -248,7 +250,9 @@ class BrowserActivity : Activity(), LinkSession.Target {
     override fun receive(action: String, query: String) {
         if (action == "HOME") { finish(); return }
         when(action){
-            "PLAY","PAUSE" -> dock.voice(action.lowercase(java.util.Locale.ROOT))
+            "PLAY","PAUSE","PREV","NEXT","AHEAD" -> dock.voice(action.lowercase(java.util.Locale.ROOT))
+            "BACK10" -> dock.voice("back")
+            "VOLUP","VOLDOWN" -> volume(action=="VOLUP")
             "DIM" -> night.handle("dim screen")
             "LIGHT" -> night.handle("lights on")
             "APPLE","SPOTIFY" -> navigate(Aurora.name(action=="APPLE"),query)
@@ -318,7 +322,10 @@ class BrowserActivity : Activity(), LinkSession.Target {
         if(rendererLost || isFinishing || isDestroyed)return
         if(!automatic && pendingPlatform==name && lastSearch==query && recovery.visibility!=View.VISIBLE)return
         val active=Platforms.detect(Uri.parse(web.url.orEmpty()).host.orEmpty())
-        if (BrowserRules.keepPage(active,name,query,recovery.visibility==View.VISIBLE,pendingPlatform!=null)) {
+        val failed=recovery.visibility==View.VISIBLE
+        val sameResults=pendingPlatform==null && active==name &&
+            BrowserRules.sameSearch(web.url,Platforms.url(name,query),query,failed)
+        if (sameResults || BrowserRules.keepPage(active,name,query,failed,pendingPlatform!=null)) {
             Platforms.remember(this,name)
             Platforms.record(this,name)
             service=name
@@ -649,12 +656,13 @@ class BrowserActivity : Activity(), LinkSession.Target {
             extras.visibility=if(opening) View.VISIBLE else View.GONE
             expand.text=if(opening) "Less" else "More controls"
         }
-        findViewById<View>(R.id.miniTitle19).setOnClickListener { openPanel() }
+        findViewById<View>(R.id.miniInfo25).setOnClickListener { openPanel() }
         findViewById<View>(R.id.miniHide19).setOnClickListener {
             miniHidden19=true
             if(!rendererLost)dock.stop()
         }
         controls.setOnDismissListener {
+            panelRoot.removeCallbacks(updateTimer25)
             if(!rendererLost && (!foreground19 || miniHidden19)) dock.stop()
         }
         fun bind(id:Int,action:()->Unit){
@@ -676,8 +684,18 @@ class BrowserActivity : Activity(), LinkSession.Target {
         body.findViewById<View>(R.id.up7).setOnClickListener { volume(true) }
     }
 
+    private val updateTimer25=object:Runnable {
+        override fun run(){
+            panelRoot.removeCallbacks(this)
+            if(!foreground19 || !controls.isShowing || rendererLost || isDestroyed || isFinishing)return
+            val left=SleepTimer.remaining()
+            panelRoot.findViewById<TextView>(R.id.detail7).text=if(left>0L)
+                "$service  ·  Sleep in "+SleepTimer.label().removeSuffix(" left") else service
+            if(left>0L) panelRoot.postDelayed(this,(left-1L)%60000L+100L)
+        }
+    }
     private fun openPanel(){
-        if(isFinishing || isDestroyed || controls.isShowing)return
+        if(rendererLost || isFinishing || isDestroyed || controls.isShowing)return
         val metrics=resources.displayMetrics
         val width=minOf((480*metrics.density).toInt(),(metrics.widthPixels*.95f).toInt())
         panelRoot.findViewById<TextView>(R.id.wake8).text=if(Aurora.prefs(this).getBoolean("wake8",false)) "Hey Sound · On" else "Hey Sound · Set up"
@@ -689,7 +707,7 @@ class BrowserActivity : Activity(), LinkSession.Target {
         panelRoot.findViewById<Button>(R.id.full20).text="Full"
         controls.show()
         controls.window?.setLayout(width,ViewGroup.LayoutParams.WRAP_CONTENT)
-        panelRoot.findViewById<TextView>(R.id.detail7).text="$service  ·  Timer: "+SleepTimer.label()
+        updateTimer25.run()
         panelRoot.findViewById<TextView>(R.id.queue7).text="Queue  ·  "+queue.size
         panelRoot.findViewById<TextView>(R.id.tv7).text=ScreenLink.label()
         panelRoot.findViewById<View>(R.id.queue7).requestFocus()

@@ -6,6 +6,50 @@ import java.util.List;
 /** No Android dependency. History stores provider names only, never request URLs. */
 public final class BrowserRules {
     private BrowserRules() {}
+    public static boolean promptSession(int size, int completed, int index, int repeat,
+                                        boolean asked, boolean guest) {
+        return !asked && !guest && size>=1 && size<=30 && completed==size &&
+               index==size-1 && repeat==0;
+    }
+    public static List<String> unusedAudio(List<String> removed, List<String> retained) {
+        java.util.Set<String> unused=new java.util.LinkedHashSet<>(removed);
+        unused.removeAll(retained);
+        return new ArrayList<>(unused);
+    }
+    public static int timeline(int pos, int duration) {
+        if (duration <= 0) return -1;
+        return (int)(Math.min(duration,Math.max(pos,0))*1000L/duration);
+    }
+    public static boolean keySeek(boolean user, boolean dragging, boolean ready, boolean guest) {
+        return user && !dragging && ready && !guest;
+    }
+    public static String compactStatus(boolean playing, boolean toggle, int seconds, int duration) {
+        String state = playing ? "Playing" : toggle ? "Paused" : "Web player";
+        if (duration <= 0) return state;
+        int t=Math.max(0,Math.min(duration,seconds));
+        return String.format(java.util.Locale.ROOT,"%d:%02d / %d:%02d",t/60,t%60,duration/60,duration%60);
+    }
+    public static List<String> uniqueQueue(List<String> entries) {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        List<String> result = new ArrayList<>();
+        for (String q : entries) {
+            String key = q.trim().toLowerCase(java.util.Locale.ROOT);
+            if (!key.isEmpty() && seen.add(key)) result.add(q);
+        }
+        return result;
+    }
+    public static boolean keepLocal(boolean optIn, boolean playing, boolean following,
+                                     boolean closing, boolean rotating) {
+        return optIn && playing && !following && !closing && !rotating;
+    }
+    public static boolean sameSearch(String current, String target, String query, boolean failed) {
+        return !failed && query != null && !query.trim().isEmpty() && target != null &&
+            target.startsWith("https://") && target.equals(current);
+    }
+    public static int fadeDelay(boolean moving, boolean background) {
+        if (background) return 250;
+        return moving ? 50 : 250;
+    }
     // Only repeat a provider GET that Sound itself generated. Never replay a sign-in form.
     public static long retryDelay(String target, String failed, String method, int attempts) {
         if (target == null || !target.startsWith("https://") || !target.equals(failed)

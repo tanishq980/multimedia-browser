@@ -40,9 +40,10 @@ internal class NightMode(
     private var resumeAudio = false
     private var spoken: String? = null
     private var visible = false
+    private var audioOnly=false
     private val pulse = object : Runnable {
         override fun run() {
-            if (!visible) return
+            if (!visible && !audioOnly) return
             val left = SleepTimer.remaining()
             if (timer > 0 && left == 0L) {
                 active = false
@@ -55,14 +56,21 @@ internal class NightMode(
             val elapsed = (SystemClock.elapsedRealtime()-since).coerceAtLeast(0)
             val desired = PlaybackRules.gain(active,elapsed,left,fade,limit)
             if (lastGain != desired) {
-                lastGain = desired.coerceIn(lastGain-.025f,lastGain+.025f)
+                val step=if(audioOnly) .025f else .0125f
+                lastGain = desired.coerceIn(lastGain-step,lastGain+step)
                 volume(lastGain)
             }
-            if (shade.alpha != targetShade) shade.alpha = targetShade.coerceIn(shade.alpha-.012f,shade.alpha+.012f)
+            if(audioOnly) {
+                if(active || lastGain!=desired) handler.postDelayed(this,BrowserRules.fadeDelay(false,true).toLong())
+                return
+            }
+            if (!visible) return
+            if (shade.alpha != targetShade) shade.alpha = targetShade.coerceIn(shade.alpha-.006f,shade.alpha+.006f)
             val button = host.findViewById<TextView>(R.id.nightControl)
             val title = if (active) "Sleep " + ((left+59999)/60000) + "m" else "Night"
             if (button != null && button.text.toString()!=title) button.text = title
-            if (active || shade.alpha != targetShade || lastGain != desired) handler.postDelayed(this,100)
+            val moving=shade.alpha != targetShade || lastGain != desired
+            if (active || moving) handler.postDelayed(this,BrowserRules.fadeDelay(moving,false).toLong())
         }
     }
     init {
@@ -75,6 +83,7 @@ internal class NightMode(
     fun gain(): Float = lastGain
     private fun refresh() { handler.removeCallbacks(pulse); if (visible) pulse.run() }
     fun resume() {
+        audioOnly=false
         visible = true
         SleepTimer.check()
         if (BrowserRules.needsNightRefresh(active,timer,shade.alpha,targetShade,lastGain,limit)) refresh()
@@ -84,7 +93,14 @@ internal class NightMode(
         if (resumeAudio && local) transport("resume")
         resumeAudio = false
     }
-    fun pause() { visible = false; handler.removeCallbacks(pulse) }
+    fun continueFade() {
+        pause()
+        if(local && active) {
+            audioOnly=true
+            handler.post(pulse)
+        }
+    }
+    fun pause() { visible = false; audioOnly=false; handler.removeCallbacks(pulse) }
     fun destroy() { pause(); if (active) SleepTimer.cancelNight() }
     fun expired() {
         active = false
