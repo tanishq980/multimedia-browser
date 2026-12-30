@@ -79,6 +79,7 @@ internal class SoundDock(private val host:Activity, private val web:WebView, roo
         for(v in listOf<View>(play,prev,next,back,ahead,bar)) enable(v,false)
     }
     fun pageChanged(){
+        voiceSeq++
         sequence++
         pendingCheck=""
         dragging=false
@@ -87,7 +88,7 @@ internal class SoundDock(private val host:Activity, private val web:WebView, roo
         reset()
         schedule(450)
     }
-    fun start(){lastProbe="";live=true;schedule(0)}
+    fun start(delay:Long=0L){lastProbe="";live=true;schedule(delay)}
     fun stop(){voiceSeq++;mini.visibility=View.GONE;panel.visibility=View.GONE;live=false;pendingCheck="";sequence++;dragging=false;web.removeCallbacks(poll);web.removeCallbacks(commit)}
     private fun schedule(delay:Long){
         web.removeCallbacks(poll)

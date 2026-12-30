@@ -8,6 +8,18 @@ public class BrowserChecks {
         System.out.println("PASS | "+label);
     }
     public static void main(String[] args) {
+        String target23="https://open.spotify.com/";
+        test("first retry",retryDelay(target23,target23,"GET",0)==2500);
+        test("second retry",retryDelay(target23,target23,"GET",1)==7500);
+        test("bounded retry",retryDelay(target23,target23,"GET",2)==0);
+        test("never repeat post",retryDelay(target23,target23,"POST",0)==0);
+        test("ignore redirect",retryDelay(target23,target23+"login","GET",0)==0);
+        test("ignore old platform",retryDelay(target23,"https://music.apple.com/","GET",0)==0);
+        test("https only",retryDelay("http://a","http://a","GET",0)==0);
+        test("no cache stat during cooldown",!cacheDue(2,true,false,1000,10));
+        test("no cache stat rotating",!cacheDue(2,true,true,1000,0));
+        test("allow first cleanup",cacheDue(4,true,false,1000,0));
+        test("manual cleanup stays manual",!cacheDue(0,true,false,1000,0));
         test("no empty history",!retainHistory(0));
         test("bounded history",retainHistory(192*1024));
         test("oversized history",!retainHistory(192*1024+1));

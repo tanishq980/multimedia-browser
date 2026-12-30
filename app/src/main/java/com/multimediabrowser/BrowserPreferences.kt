@@ -30,10 +30,11 @@ internal object BrowserPreferences {
         val prefs=Aurora.prefs(a)
         val now=System.currentTimeMillis()
         val policy=StoragePanel.policy(a)
-        if(policy==0 || !a.isFinishing || a.isChangingConfigurations)return
+        val last=prefs.getLong("lastClean3",0L)
+        if(!BrowserRules.cacheDue(policy,a.isFinishing,a.isChangingConfigurations,now,last))return
         val free=if(policy==1)0L else runCatching { a.filesDir.usableSpace }.getOrDefault(0L)
         if (BrowserRules.shouldClean(policy,free,a.isFinishing,
-                a.isChangingConfigurations,now,prefs.getLong("lastClean3",0))) {
+                a.isChangingConfigurations,now,last)) {
             runCatching { web.clearCache(true) }.onSuccess {
                 prefs.edit().putLong("lastClean3",now).apply()
             }
