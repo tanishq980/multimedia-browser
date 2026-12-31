@@ -150,7 +150,10 @@ class BrowserActivity : Activity(), LinkSession.Target {
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT
-            ) { back() }
+            ) {
+                android.util.Log.i("SoundBack28", if (!rendererLost && web.canGoBack()) "system_history" else "system_exit")
+                back()
+            }
         }
         val savedBrowser=state?.getBundle("browser22")
         val restored=savedBrowser!=null && runCatching { web.restoreState(savedBrowser)!=null }.getOrDefault(false)
@@ -754,6 +757,7 @@ class BrowserActivity : Activity(), LinkSession.Target {
         outState.putStringArrayList("queue7",ArrayList(queue))
         outState.putBoolean("queueEdited7",edited)
         outState.putString("platform",service)
+        super.onSaveInstanceState(outState)
         if(rendererLost)return
         val browser=Bundle()
         runCatching {
@@ -765,7 +769,6 @@ class BrowserActivity : Activity(), LinkSession.Target {
                 } finally { parcel.recycle() }
             }
         }
-        super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {

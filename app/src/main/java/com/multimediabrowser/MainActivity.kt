@@ -62,7 +62,7 @@ class MainActivity : Activity(), LinkSession.Target {
         tap(R.id.dockQueue) { showQueue() }
         tap(R.id.dockPlayer) { startActivity(Intent(this,LocalMusicActivity::class.java)) }
         findViewById<View>(R.id.castShortcut)?.setOnClickListener { ScreenLink.menu(this) }
-        findViewById<View>(R.id.nightShortcut)?.setOnClickListener { openNight() }
+        findViewById<View>(R.id.profileShortcut)?.setOnClickListener { profile.account() }
         tap(R.id.provider) { choose() }
         findViewById<View>(R.id.provider).setOnLongClickListener {
             Platforms.mode(this,service,{ refresh() },::selectService)
@@ -356,7 +356,7 @@ class MainActivity : Activity(), LinkSession.Target {
         )
         Palette.home(this, index, color)
         val tone=Studio20.accent(this)
-        Studio20.glass(findViewById<View>(R.id.auroraDock),tone)
+        Liquid29.home(this,tone)
         findViewById<View>(R.id.auroraArt).clipToOutline=false
         (findViewById<View>(R.id.auroraArt).parent as? android.widget.FrameLayout)?.let {
             if(it.background!=null)it.clipToOutline=true
@@ -410,6 +410,7 @@ class MainActivity : Activity(), LinkSession.Target {
         val panel = layoutInflater.inflate(R.layout.aurora_more, null)
         sheet.setContentView(panel)
         Aurora.style(panel)
+        Studio20.glass(panel,Studio20.accent(this))
         fun row(id: Int, detail: String = "", action: () -> Unit) {
             val item = panel.findViewById<TextView>(id)
             if (detail.isNotEmpty()) item.append("  ·  $detail")

@@ -183,7 +183,7 @@ internal class MoodLibrary(
                 }
             }.setNegativeButton("Close", null).show()
         librarySheet.window?.setGravity(android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL)
-        librarySheet.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF0C191B.toInt()))
+        Liquid29.sheet(host,librarySheet)
         librarySheet.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(Studio20.accent(host))
     }
 
