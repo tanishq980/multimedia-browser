@@ -17,11 +17,24 @@ internal class SoundProfile(private val host: Activity) {
     private var panel: Dialog? = null
     private val exists get() = prefs.contains("verifier")
     val blocked get() = exists && !prefs.getBoolean("remember",false)
+    private fun refreshAvatar() {
+        val button=host.findViewById<View>(R.id.profileShortcut) ?: return
+        val initial=button.findViewById<TextView>(R.id.profileInitial)
+        val guest=button.findViewById<View>(R.id.profileGuest)
+        val signedIn=exists && !blocked
+        val letter=if(signedIn) prefs.getString("email","").orEmpty()
+            .substringBefore('@').firstOrNull { it.isLetterOrDigit() }?.uppercaseChar() else null
+        initial.text=letter?.toString().orEmpty()
+        initial.visibility=if(letter==null) View.GONE else View.VISIBLE
+        guest.visibility=if(letter==null) View.VISIBLE else View.GONE
+        button.contentDescription=if(signedIn) "My Sound profile" else "Open Sound profile"
+    }
     fun welcome() {
+        refreshAvatar()
         if (blocked || (!exists && !prefs.getBoolean("guest",false))) show()
     }
     fun account() {
-        if (!exists) { show(); return }
+        if (blocked || !exists) { show(); return }
         AlertDialog.Builder(host).setTitle("On this device")
             .setMessage(prefs.getString("email","").orEmpty()+"\n\nLocking this profile keeps music sites signed in. Sign out of each provider separately on a shared device.")
             .setPositiveButton("Lock profile") { _,_ ->
@@ -35,6 +48,7 @@ internal class SoundProfile(private val host: Activity) {
     @Suppress("DEPRECATION")
     private fun show(reset: Boolean=false) {
         destroy()
+        refreshAvatar()
         val newUser = !exists
         val creating = reset || newUser
         val dialog = Dialog(host,android.R.style.Theme_Material_NoActionBar)
@@ -52,6 +66,14 @@ internal class SoundProfile(private val host: Activity) {
         val submit=label(R.id.sgSubmit)
         val guest=label(R.id.sgGuest)
         val forgot=label(R.id.sgReset)
+        val tone=Studio20.accent(host)
+        Liquid29.backdrop(requireNotNull(dialog.findViewById<View>(android.R.id.content)).let {
+            requireNotNull((it as ViewGroup).getChildAt(0))
+        },tone,true)
+        Liquid29.surface(email,tone)
+        Liquid29.surface(password,tone)
+        Studio20.primary(submit,tone)
+        Studio20.title(label(R.id.sgHeading))
         val action=when { reset -> "Reset password"; newUser -> "Create profile"; else -> "Sign in" }
         submit.text=action
         if (creating) label(R.id.sgHeading).text=if(reset) "New password" else "Your music space"
@@ -103,6 +125,7 @@ internal class SoundProfile(private val host: Activity) {
                     if(credentials!=null) {
                         prefs.edit().putString("email",address).putString("salt",credentials.first)
                             .putString("verifier",credentials.second).putBoolean("remember",true).remove("guest").apply()
+                        refreshAvatar()
                         destroy()
                     } else {
                         controls.forEach { it.isEnabled=true }

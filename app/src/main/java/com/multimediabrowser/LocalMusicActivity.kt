@@ -110,6 +110,10 @@ class LocalMusicActivity : Activity(), LinkSession.Target {
         sky = findViewById(R.id.localSky)
         seek = findViewById(R.id.localSeek)
         val tone=Studio20.accent(this)
+        val localRoot=sky.parent as View
+        Liquid29.backdrop(localRoot,tone,true)
+        Liquid29.surface(label(R.id.localOpen),tone)
+        Liquid29.surface(label(R.id.localRoom),tone)
         Studio20.title(label(R.id.localTitle))
         Studio20.glass(label(R.id.localPlay).parent as View,tone)
         Studio20.glass(findViewById<View>(R.id.localTools),tone)

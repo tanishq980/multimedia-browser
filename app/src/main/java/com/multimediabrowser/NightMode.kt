@@ -142,7 +142,7 @@ internal class NightMode(
             setTextColor(Color.WHITE)
         }
         val gold=Color.parseColor("#FFD293")
-        Studio20.glass(body,gold,true)
+        // The window supplies one continuous glass surface.
         val countdown=text("",30f).also { Studio20.title(it) }
         val moon=ImageView(host).apply { setImageResource(R.drawable.sg_moon); setColorFilter(gold) }
         body.addView(moon,-1,dp(36))
@@ -155,7 +155,7 @@ internal class NightMode(
             .setNegativeButton("Close",null).create()
         fun button(parent:LinearLayout,title:String,action:()->Unit) {
             val label=text(title,14f).apply {
-                setBackgroundResource(R.drawable.sg_chip)
+                Liquid29.surface(this,gold)
                 isFocusable=true
                 setOnClickListener { dialog.dismiss(); action() }
             }
@@ -219,7 +219,7 @@ internal class NightMode(
         }
         dialog.show()
         dialog.window?.setGravity(android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL)
-        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.parseColor("#1B120E")))
+        Liquid29.sheet(host,dialog,gold)
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(gold)
         ticker.run()
     }

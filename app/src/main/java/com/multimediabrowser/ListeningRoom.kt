@@ -92,12 +92,13 @@ internal class ListeningRoom(private val host: LocalMusicActivity) {
                 text=title
                 isFocusable=true
                 gravity=android.view.Gravity.CENTER
-                setBackgroundResource(R.drawable.sg_chip)
+                Liquid29.surface(this,Studio20.accent(host))
                 setTextColor(android.graphics.Color.WHITE)
                 setOnClickListener { dialog.dismiss(); action() }
             },-1,dp(52))
         }
         dialog.show()
+        Liquid29.sheet(host,dialog)
     }
 
     private fun members(){

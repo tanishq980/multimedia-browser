@@ -42,8 +42,21 @@ class NightSky(context: Context, attrs: AttributeSet?) : View(context, attrs) {
             cover.setBounds((w/2-dx).toInt(),(h/2-dy).toInt(),(w/2+dx).toInt(),(h/2+dy).toInt())
             cover.draw(canvas)
             canvas.restore()
+            pen.shader=null
+            pen.style=Paint.Style.STROKE
+            pen.strokeWidth=resources.displayMetrics.density
+            pen.color=0x8de2fff7.toInt()
+            canvas.drawRoundRect(box,side*.065f,side*.065f,pen)
+            pen.style=Paint.Style.FILL
             return
         }
+        pen.style=Paint.Style.STROKE
+        pen.strokeWidth=resources.displayMetrics.density
+        pen.color=0x367ce9dd
+        canvas.drawCircle(w*.5f,h*.5f,r*1.28f,pen)
+        pen.color=0x226dd6ff
+        canvas.drawCircle(w*.5f,h*.5f,r*1.33f,pen)
+        pen.style=Paint.Style.FILL
         val phase = time * .71f
         if(scene!=0){
             canvas.save()
