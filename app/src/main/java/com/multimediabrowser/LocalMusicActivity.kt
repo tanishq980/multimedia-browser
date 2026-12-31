@@ -59,14 +59,18 @@ class LocalMusicActivity : Activity(), LinkSession.Target {
         }
     }
     private fun endBackground() {
-        pauseSession?.release()
+        pauseSession?.let {
+            LocalPlaybackService.end(this,it)
+            it.release()
+        }
         pauseSession=null
         if(!visible && ::night.isInitialized) night.pause()
     }
-    private fun backgroundCurrent():Boolean {
+    private fun armBackground() {
+        if(!visible || room.hosting || pauseSession!=null) return
         if(!routeRegistered || !BrowserRules.keepLocal(prefs.getBoolean("background24",false),
-                ready && player?.isPlaying==true,room.following,isFinishing,isChangingConfigurations))return false
-        return runCatching {
+                ready && player?.isPlaying==true,room.following,isFinishing,isChangingConfigurations))return
+        runCatching {
             val session=android.media.session.MediaSession(this,"SoundLocal")
             pauseSession=session
             session.setCallback(object:android.media.session.MediaSession.Callback(){
@@ -82,9 +86,11 @@ class LocalMusicActivity : Activity(), LinkSession.Target {
                 .setState(android.media.session.PlaybackState.STATE_PLAYING,player!!.currentPosition.toLong(),1f)
                 .build())
             session.isActive=true
-            night.continueFade()
-            true
-        }.getOrElse { endBackground(); false }
+            LocalPlaybackService.begin(this,session)
+        }.onFailure {
+            endBackground()
+            note("Background playback unavailable")
+        }
     }
     private var dragging = false
     private var expanded = false
@@ -153,7 +159,15 @@ class LocalMusicActivity : Activity(), LinkSession.Target {
             if (ready) player?.setVolume(gain,gain)
         },::nightTransport)
         label(R.id.localOpen).requestFocus()
-        intent.getStringExtra("localSet26")?.let { saved ->
+        val restored=state?.getStringArrayList("localUris28")?.map { Uri.parse(it) }.orEmpty()
+        if(state!=null && restored.isNotEmpty() && restored.size<=30 && restored.all { it.scheme=="content" }){
+            tracks.addAll(restored)
+            repeatMode=state.getInt("repeat28").coerceIn(0,2)
+            asked26=state.getBoolean("asked28")
+            completed26.addAll(state.getIntArray("done28")?.filter { it in tracks.indices }.orEmpty())
+            updateModes()
+            load(state.getInt("index28").coerceIn(tracks.indices),false,state.getInt("position28"))
+        } else intent.getStringExtra("localSet26")?.let { saved ->
             val items=localSets.localTracks(saved)
             if(items.isNullOrEmpty()) note("Local playlist unavailable")
             else {
@@ -213,8 +227,8 @@ class LocalMusicActivity : Activity(), LinkSession.Target {
                 }
                 8 -> AlertDialog.Builder(this).setTitle("Background track")
                     .setMessage("Keep this local track playing when you lock the screen or switch apps. Stops at track end or when Sound closes. Android may stop playback. Room guests pause.")
-                    .setPositiveButton("On"){_,_->prefs.edit().putBoolean("background24",true).apply()}
-                    .setNegativeButton("Off"){_,_->prefs.edit().putBoolean("background24",false).apply()}
+                    .setPositiveButton("On"){_,_->prefs.edit().putBoolean("background24",true).apply();armBackground()}
+                    .setNegativeButton("Off"){_,_->prefs.edit().putBoolean("background24",false).apply();endBackground()}
                     .setNeutralButton("Cancel",null).show()
             }
         }.setNegativeButton("Close",null).show()
@@ -327,7 +341,19 @@ class LocalMusicActivity : Activity(), LinkSession.Target {
         }
     }
 
-    private fun load(position: Int, auto: Boolean) {
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val items=ArrayList(tracks.map { it.toString() })
+        if(items.isEmpty() || items.size>30 || items.sumOf { it.length }>64000) return
+        outState.putStringArrayList("localUris28",items)
+        outState.putInt("index28",index)
+        outState.putInt("position28",if(ready) runCatching { player?.currentPosition ?: 0 }.getOrDefault(0) else 0)
+        outState.putInt("repeat28",repeatMode)
+        outState.putBoolean("asked28",asked26)
+        outState.putIntArray("done28",completed26.toIntArray())
+    }
+
+    private fun load(position: Int, auto: Boolean, resumeMs: Int = 0) {
         releaseTrack()
         lastSecond = -1
         index = position
@@ -337,6 +363,7 @@ class LocalMusicActivity : Activity(), LinkSession.Target {
         label(R.id.localLine).text = ""
         val p = MediaPlayer()
         player = p
+        p.setWakeMode(applicationContext,PowerManager.PARTIAL_WAKE_LOCK)
         p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
         p.setOnErrorListener { failed, _, _ ->
@@ -352,6 +379,7 @@ class LocalMusicActivity : Activity(), LinkSession.Target {
             seek.isEnabled = !room.following && p.duration > 0
             label(R.id.localPlay).text = "Play"
             restoreEq()
+            if(resumeMs>0 && p.duration>0 && !room.following) p.seekTo(resumeMs.coerceAtMost(p.duration-1))
             if (room.following) awaiting?.let { follow(it) }
             else if ((auto || autoOpen26) && visible) {
                 autoOpen26=false
@@ -432,6 +460,7 @@ class LocalMusicActivity : Activity(), LinkSession.Target {
         }
         p.setVolume(night.gain(),night.gain())
         p.start()
+        armBackground()
         label(R.id.localPlay).text = "Pause"
         room.publish(true)
     }
@@ -532,7 +561,7 @@ class LocalMusicActivity : Activity(), LinkSession.Target {
         super.onResume()
         visible=true
         ScreenLink.resume(this)
-        endBackground()
+        armBackground()
         quickVoice.resume()
         night.resume()
         offerSave26()
@@ -547,7 +576,9 @@ class LocalMusicActivity : Activity(), LinkSession.Target {
         ScreenLink.pause(this)
         quickVoice.pause()
         clock.removeCallbacks(tick)
-        if(room.hosting || !backgroundCurrent()) pauseTrack()
+        if(room.hosting || room.following || pauseSession==null || isFinishing ||
+            isChangingConfigurations || !ready || player?.isPlaying!=true) pauseTrack()
+        else night.continueFade()
         super.onPause()
     }
     override fun onDestroy() {

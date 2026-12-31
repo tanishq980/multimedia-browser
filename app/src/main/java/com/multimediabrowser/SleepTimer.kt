@@ -9,7 +9,32 @@ import android.widget.Toast
 import com.multimediabrowser.browser.BrowserActivity
 import java.lang.ref.WeakReference
 
+class TimerWakeReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: android.content.Context, intent: android.content.Intent) {
+        SleepTimer.check()
+    }
+}
+
 internal object SleepTimer {
+    private var fallback: android.app.PendingIntent? = null
+    private var manager: android.app.AlarmManager? = null
+    private fun cancelFallback() {
+        fallback?.let { task -> runCatching { manager?.cancel(task) } }
+        fallback = null
+    }
+    private fun scheduleFallback(host: Activity) {
+        cancelFallback()
+        if (deadline == 0L) return
+        runCatching {
+            val app = host.applicationContext
+            val service = app.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
+            manager = service
+            val task = android.app.PendingIntent.getBroadcast(app, 2802,
+                android.content.Intent(app, TimerWakeReceiver::class.java), android.app.PendingIntent.FLAG_IMMUTABLE)
+            fallback = task
+            service.setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, deadline, task)
+        }.onFailure { android.util.Log.w("SoundTimer","Using handler only",it) }
+    }
     private val handler = Handler(Looper.getMainLooper())
     private var browser: WeakReference<BrowserActivity>? = null
     private var music: WeakReference<LocalMusicActivity>? = null
@@ -25,6 +50,7 @@ internal object SleepTimer {
 
     fun remaining(): Long = (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
     fun cancelNight() {
+        cancelFallback()
         deadline = 0L
         handler.removeCallbacks(alarm)
     }
@@ -35,6 +61,7 @@ internal object SleepTimer {
         if (left > 0) handler.postDelayed(alarm, left)
         else {
             deadline = 0
+            cancelFallback()
             browser?.get()?.expire()
             music?.get()?.sleepNow()
         }
@@ -51,6 +78,7 @@ internal object SleepTimer {
             return
         }
         deadline = if (minutes == 0) 0L else SystemClock.elapsedRealtime() + minutes * 60000L
+        scheduleFallback(host)
         check()
         Toast.makeText(host, "Sleep timer · " + label(), Toast.LENGTH_SHORT).show()
     }
